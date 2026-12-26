@@ -1,0 +1,7 @@
+.env
+.env.*
+config.yaml
+node_modules/
+__pycache__/
+.pytest_cache/
+*.py[cod]

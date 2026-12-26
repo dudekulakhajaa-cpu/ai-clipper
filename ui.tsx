@@ -1,0 +1,736 @@
+import React, { useState as state, useEffect as effect, useRef } from "react";
+import { createRoot } from "react-dom/client";
+const initial = {
+  auto: true,
+  script: "Original",
+  case: "Original",
+  color: "#FFFF00",
+  muteWords: "",
+  margin: 20,
+  translate: false,
+  hook: true,
+  autoFace: false,
+  chat: false,
+  height: 2160,
+  profile: "Balanced",
+  model: "tiny",
+  layout: "Blur",
+  length: 32,
+  minutes: 10,
+  limit: 5,
+  track: 0,
+  ocr: false,
+  full: false,
+  burn: true,
+  llm: false,
+  feed: [0.69, 0, 0.31, 0.35],
+  face: [0, 0.45, 0.24, 0.27],
+  names: "ZANYISLIVE,Khaja",
+  prompt: "CS2 FACEIT AWP Deagle Khaja ZANYISLIVE",
+  triggers:
+    "ace,clutch,headshot,one tap,insane,let's go,oh my god,no way,bro,hacker,what the hell,nice shot,mawa,mama,anna,rey,arey,ayyo,ammo,vammo,baboi,enti ra,em shot ra,adirindi,champesa,dengesa,mass ra,bhai,kya hua,kya shot hai,arre bhai,op bro,అయ్యో,అమ్మో,भाई,क्या हुआ,haha,lol",
+  dictionary: "",
+  font: "Nirmala UI",
+  size: 66,
+  weights: "40,20,15,10,5,10",
+};
+async function api(path, body?) {
+  let r = await fetch(
+    "/" + path,
+    body === undefined
+      ? {}
+      : {
+          method: "POST",
+          headers: {
+            "X-Zany": "1",
+            "Content-Type":
+              body instanceof File
+                ? "application/octet-stream"
+                : "application/json",
+          },
+          body: body instanceof File ? body : JSON.stringify(body),
+        },
+  );
+  if (!r.ok) throw Error((await r.text()) || r.statusText);
+  return r.json();
+}
+function Studio() {
+  const [s, S] = state<any>({ jobs: [] }),
+    [id, I] = state(""),
+    [page, Page] = state(
+      ["home", "upload", "settings"].includes(window.location.hash.slice(1))
+        ? window.location.hash.slice(1)
+        : "home",
+    ),
+    [o, O] = state({ ...initial, ...JSON.parse(localStorage.prefs || "{}") }),
+    [url, U] = state(""),
+    [err, E] = state(""),
+    [cuts, C] = state<any[]>([]),
+    [index, X] = state(0),
+    [previewError, PreviewError] = state(false),
+    v = useRef<HTMLVideoElement>(null),
+    [region, R] = state("feed"),
+    drag = useRef<any>(null);
+  const j = s.jobs.find((x) => x.id === id),
+    c = cuts[index],
+    ready = j?.state === "Ready",
+    file = "/files/" + id + "/";
+  effect(() => {
+    const refresh = () =>
+      api("status")
+        .then(S)
+        .catch(() => E("Server disconnected"));
+    refresh();
+    let t = setInterval(refresh, 2200);
+    return () => clearInterval(t);
+  }, []);
+  effect(() => {
+    const syncPage = () => {
+      const next = window.location.hash.slice(1);
+      if (["home", "upload", "settings"].includes(next)) Page(next);
+    };
+    window.addEventListener("hashchange", syncPage);
+    return () => window.removeEventListener("hashchange", syncPage);
+  }, []);
+  effect(() => {
+    if (j) {
+      O({ ...initial, ...j.options });
+      C(j.clips);
+      X(0);
+    }
+  }, [id, j?.state, j?.clips[0]?.preview]);
+  effect(() => {
+    PreviewError(false);
+  }, [id, index]);
+  function set(k, value) {
+    let next = { ...o, [k]: value };
+    O(next);
+    localStorage.prefs = JSON.stringify(next);
+  }
+  function change(p) {
+    C(cuts.map((a, i) => (i === index ? { ...a, ...p } : a)));
+  }
+  async function submit(list) {
+    try {
+      for (let input of list) {
+        E("Importing…");
+        let source =
+          typeof input === "string"
+            ? input
+            : await api("upload?name=" + encodeURIComponent(input.name), input);
+        I(await api("new", { source, options: o }));
+        E("");
+      }
+      U("");
+      Page("home");
+      window.location.hash = "home";
+    } catch (e) {
+      E(String(e));
+    }
+  }
+  async function action(a) {
+    try {
+      await api("job/" + id + "/" + a, { clips: cuts, options: o });
+      E(a === "save" ? "Saved" : "");
+      S(await api("status"));
+    } catch (e) {
+      E(String(e));
+    }
+  }
+  function field(k, label, opts?) {
+    return (
+      <label key={k}>
+        {label}
+        {opts ? (
+          <select
+            value={o[k]}
+            onChange={(e) =>
+              set(
+                k,
+                typeof o[k] === "number" ? +e.target.value : e.target.value,
+              )
+            }
+          >
+            {opts.map((x) => {
+              const value = Array.isArray(x) ? x[0] : x;
+              const text = Array.isArray(x) ? x[1] : x || "Original";
+              return (
+                <option key={value} value={value}>
+                  {text}
+                </option>
+              );
+            })}
+          </select>
+        ) : typeof o[k] === "boolean" ? (
+          <input
+            type="checkbox"
+            checked={o[k]}
+            onChange={(e) => set(k, e.target.checked)}
+          />
+        ) : (
+          <input
+            value={o[k]}
+            type={typeof o[k] === "number" ? "number" : "text"}
+            onChange={(e) =>
+              set(
+                k,
+                typeof o[k] === "number" ? +e.target.value : e.target.value,
+              )
+            }
+          />
+        )}
+      </label>
+    );
+  }
+  function point(e) {
+    let b = e.currentTarget.getBoundingClientRect();
+    return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height];
+  }
+  effect(() => {
+    function hot(e) {
+      let player = v.current;
+      if (
+        !player ||
+        ["INPUT", "SELECT", "BUTTON", "TEXTAREA"].includes(e.target.tagName)
+      )
+        return;
+      if (e.key === " ") {
+        e.preventDefault();
+        player.paused ? player.play() : player.pause();
+      }
+      if (e.key === "ArrowRight") seek(player.currentTime + 1);
+      if (e.key === "ArrowLeft") seek(player.currentTime - 1);
+      if (c && ["i", "o"].includes(e.key))
+        change({
+          [e.key === "i" ? "start" : "end"]:
+            Math.round(player.currentTime * 100) / 100,
+        });
+    }
+    window.addEventListener("keydown", hot);
+    return () => window.removeEventListener("keydown", hot);
+  });
+  function seek(t) {
+    if (v.current) v.current.currentTime = t;
+  }
+  return (
+    <>
+      <header>
+        <strong>
+          ◢ ZANY <span>AI CLIPPER</span>
+        </strong>
+        <nav aria-label="Main navigation">
+          {[
+            ["home", "Home"],
+            ["upload", "Upload & Download"],
+            ["settings", "Settings"],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              className={page === key ? "active" : ""}
+              aria-current={page === key ? "page" : undefined}
+              onClick={() => {
+                Page(key);
+                window.location.hash = key;
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+        <small>
+          {s.codec}　 CPU {s.cpu}%　 RAM {s.ram}%　 {s.free} GB free
+        </small>
+      </header>
+      <main className={page === "home" ? "" : "single"}>
+        <aside hidden={page !== "home"}>
+          <h4>VIDEO LIBRARY</h4>
+          <button
+            onClick={() => {
+              I("");
+              O({ ...initial, ...JSON.parse(localStorage.prefs || "{}") });
+              Page("upload");
+              window.location.hash = "upload";
+            }}
+          >
+            + New project
+          </button>
+          {s.jobs.map((x) => (
+            <button
+              className={x.id === id ? "on" : ""}
+              key={x.id}
+              onClick={() => I(x.id)}
+            >
+              {x.name || x.source}
+              <small>
+                {x.state} · {x.clips.length} cuts
+              </small>
+            </button>
+          ))}
+          <h4>LOCAL ENGINE</h4>
+          <small>
+            {s.gpu || "CPU"}
+            <br />
+            {s.root}
+            <br />
+            {s.total} Shorts ·{" "}
+            {s.models?.join(", ") || "No cached Whisper models detected"}
+          </small>
+        </aside>
+        <article>
+          <small>
+            {page === "home"
+              ? "ZANYISLIVE　 /　 CS2 STUDIO"
+              : page === "upload"
+                ? "CREATE A PROJECT"
+                : "PREFERENCES"}
+          </small>
+          <h1>
+            {page === "home"
+              ? j?.name || "Your clipping workspace"
+              : page === "upload"
+                ? "Upload & Download"
+                : "Studio settings"}
+          </h1>
+          {page === "home" && !j && (
+            <section className="welcome">
+              <h2>Turn your recordings into shareable moments.</h2>
+              <p>
+                Start from a local recording or an authorized YouTube video.
+                Review every cut before exporting.
+              </p>
+              <button
+                className="go"
+                onClick={() => {
+                  Page("upload");
+                  window.location.hash = "upload";
+                }}
+              >
+                Create a project
+              </button>
+              <div className="stats">
+                <div>
+                  <strong>{s.jobs.length}</strong>
+                  <small>Projects</small>
+                </div>
+                <div>
+                  <strong>
+                    {s.jobs.filter((job) => job.state === "Ready").length}
+                  </strong>
+                  <small>Ready to review</small>
+                </div>
+                <div>
+                  <strong>{s.jobs.filter((job) => ["Queued", "Working", "Paused"].includes(job.state)).length}</strong>
+                  <small>In progress</small>
+                </div>
+              </div>
+            </section>
+          )}
+          {page === "upload" && (
+            <section
+              onDrop={(e) => {
+                e.preventDefault();
+                submit([...e.dataTransfer.files]);
+              }}
+              onDragOver={(e) => e.preventDefault()}
+            >
+              <h2>Choose your source</h2>
+              <p>
+                Downloads prefer the highest available resolution up to 4K and
+                favor 60 fps when available. Local files are copied into your
+                project cache.
+              </p>
+              <input
+                aria-label="Video URL or file path"
+                placeholder="Paste an authorized YouTube video URL or local file path"
+                value={url}
+                onChange={(e) => U(e.target.value)}
+              />
+              <p>
+                Or choose/drop one or more video files. Supported formats:
+                MP4, MOV, MKV and WebM.
+              </p>
+              <input
+                type="file"
+                multiple
+                accept=".mp4,.mov,.mkv,.webm"
+                aria-label="Choose local video files"
+                onChange={(e) => submit(Array.from(e.target.files))}
+              />
+              {field("auto", "ZANY Auto Mode")}
+              <button
+                className="go"
+                disabled={!url.trim()}
+                onClick={() => submit([url])}
+              >
+                Add to queue
+              </button>
+              <p className="muted">
+                Projects run one at a time. You can queue multiple sources and
+                pause a running project to let the next one proceed.
+              </p>
+            </section>
+          )}
+          {page === "home" && j && (
+            <>
+              <p>
+                {j.state}　 {j.step}
+                <br />
+                <a
+                  style={{ color: "#71bfff" }}
+                  href={file + "Logs/events.txt"}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Processing log
+                </a>
+                {ready && j.clips.some((a) => a.preview) && (
+                  <>
+                    　
+                    <a
+                      style={{ color: "#71bfff" }}
+                      href={file + "Metadata/channel.json"}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Titles & chapters
+                    </a>
+                  </>
+                )}
+              </p>
+              <button onClick={() => action("open")}>
+                Open project folder
+              </button>
+              {["Working", "Paused"].includes(j.state) && (
+                <button
+                  onClick={() =>
+                    action(j.state === "Paused" ? "resume" : "pause")
+                  }
+                >
+                  {j.state === "Paused" ? "Resume" : "Pause at checkpoint"}
+                </button>
+              )}
+              {["Error", "Interrupted"].includes(j.state) && (
+                <button onClick={() => action("retry")}>Retry</button>
+              )}
+            </>
+          )}
+          {err && <p className="warn">{err}</p>}
+          {page === "home" && ready && (
+            <section>
+              <video
+                ref={v}
+                controls
+                src={file + "Proxies/review.mp4"}
+                onLoadedMetadata={() => seek(c?.start || 0)}
+              />
+              <div>
+                {cuts.map((a, i) => (
+                  <button
+                    className={index === i ? "on" : ""}
+                    key={i}
+                    onClick={() => {
+                      X(i);
+                      seek(a.start);
+                    }}
+                  >
+                    {a.keep ? "" : "× "}
+                    {a.score} pts · {a.start}s
+                  </button>
+                ))}
+                <button
+                  onClick={() => {
+                    let start = Math.floor(v.current.currentTime);
+                    X(cuts.length);
+                    C([
+                      ...cuts,
+                      {
+                        start,
+                        end: Math.min(start + o.length, j.info.duration),
+                        score: 0,
+                        reason: "Manual",
+                        words: [],
+                        keep: true,
+                      },
+                    ]);
+                  }}
+                >
+                  ＋ Cut here
+                </button>
+              </div>
+              {c && (
+                <>
+                  <h3>{c.reason}</h3>
+                  <label>
+                    Compilation
+                    <select
+                      value={c.group || "General"}
+                      onChange={(e) => change({ group: e.target.value })}
+                    >
+                      {[
+                        "General",
+                        "Funny",
+                        "Kills",
+                        "Clutches",
+                        "Fails",
+                        "Team",
+                        "Rage",
+                        "Wholesome",
+                        "Comeback",
+                        "Skill",
+                      ].map((g) => (
+                        <option key={g}>{g}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {["start", "end"].map((k) => (
+                    <label key={k}>
+                      {k} (s)
+                      <input
+                        type="number"
+                        step=".1"
+                        value={c[k]}
+                        onChange={(e) => {
+                          change({ [k]: +e.target.value });
+                          seek(+e.target.value);
+                        }}
+                      />
+                    </label>
+                  ))}
+                  <button onClick={() => change({ keep: !c.keep })}>
+                    {c.keep ? "Reject" : "Restore"}
+                  </button>
+                  <details open>
+                    <summary>
+                      Subtitle editor · orange indicates low confidence
+                    </summary>
+                    {c.words.map((w, i) => (
+                      <div className="row" key={i}>
+                        {["start", "end", "text"].map((k) => (
+                          <input
+                            key={k}
+                            className={w.p < 0.6 ? "warn" : ""}
+                            value={w[k]}
+                            type={k === "text" ? "text" : "number"}
+                            step=".01"
+                            onFocus={() => seek(w.start)}
+                            onChange={(e) =>
+                              change({
+                                words: c.words.map((b, n) =>
+                                  n === i
+                                    ? {
+                                        ...b,
+                                        [k]:
+                                          k === "text"
+                                            ? e.target.value
+                                            : +e.target.value,
+                                      }
+                                    : b,
+                                ),
+                              })
+                            }
+                          />
+                        ))}
+                        <button
+                          onClick={() =>
+                            change({ words: c.words.filter((_, n) => n !== i) })
+                          }
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      onClick={() =>
+                        change({
+                          words: [
+                            ...c.words,
+                            {
+                              start: v.current.currentTime,
+                              end: v.current.currentTime + 1,
+                              text: "Caption",
+                              p: 1,
+                            },
+                          ],
+                        })
+                      }
+                    >
+                      ＋ Caption at playhead
+                    </button>
+                  </details>
+                </>
+              )}
+              {c && (
+                <details>
+                  <summary>
+                    Vertical preview {c.preview ? "· 540 × 960" : "· pending export"}
+                  </summary>
+                  {!c.preview ? (
+                    <p className="muted">
+                      Export accepted cuts to build a vertical preview for every
+                      cut.
+                    </p>
+                  ) : previewError ? (
+                    <p className="warn">
+                      Preview could not be loaded. Export this project again
+                      to rebuild it.
+                    </p>
+                  ) : (
+                    <video
+                      controls
+                      preload="metadata"
+                      src={file + c.preview}
+                      onError={() => PreviewError(true)}
+                    />
+                  )}
+                </details>
+              )}
+              <small>
+                Space to play · I / O to mark in and out · ← / → to step one
+                second
+              </small>
+              <button onClick={() => action("save")}>Save edits</button>
+              <button className="go" onClick={() => action("export")}>
+                Export accepted cuts
+              </button>
+              <details>
+                <summary>HUD calibration · drag a box on the frame</summary>
+                <button
+                  onClick={() => {
+                    if (confirm("Replace current cuts with a fresh analysis?"))
+                      action("reanalyze");
+                  }}
+                >
+                  Reanalyze with current settings
+                </button>
+                <select value={region} onChange={(e) => R(e.target.value)}>
+                  <option>feed</option>
+                  <option>face</option>
+                </select>
+                <div
+                  style={{ position: "relative", touchAction: "none" }}
+                  onPointerDown={(e) => (drag.current = point(e))}
+                  onPointerUp={(e) => {
+                    if (!drag.current) return;
+                    let [a, b] = drag.current,
+                      [x, y] = point(e);
+                    drag.current = null;
+                    if (Math.abs(x - a) > 0.02 && Math.abs(y - b) > 0.02)
+                      set(region, [
+                        Math.min(x, a),
+                        Math.min(y, b),
+                        Math.abs(x - a),
+                        Math.abs(y - b),
+                      ]);
+                  }}
+                >
+                  <img
+                    draggable={false}
+                    width="100%"
+                    src={file + "Analysis/frame.jpg"}
+                  />
+                  <div
+                    style={{
+                      position: "absolute",
+                      border: "2px solid orange",
+                      left: o[region][0] * 100 + "%",
+                      top: o[region][1] * 100 + "%",
+                      width: o[region][2] * 100 + "%",
+                      height: o[region][3] * 100 + "%",
+                    }}
+                  />
+                </div>
+                Saved for new imports. Reanalyze to update this project.
+              </details>
+            </section>
+          )}
+          {page === "settings" && (
+            <>
+          <section className="settings-intro">
+            <h2>Quality and workflow</h2>
+            <p>
+              The source download is not transcoded. Exports are re-encoded
+              for editing and sharing; landscape exports retain the source
+              resolution, while vertical previews are lightweight 540 × 960
+              files and selected Shorts render at 1080 × 1920.
+            </p>
+            <div className="grid">
+              {field("height", "Maximum download resolution", [
+                [0, "No cap · highest available"],
+                [720, "Up to 720p"],
+                [1080, "Up to 1080p"],
+                [1440, "Up to 1440p · 2K"],
+                [2160, "Up to 2160p · 4K"],
+              ])}
+              {field("auto", "Automatically export after analysis")}
+            </div>
+          </section>
+          <details open>
+            <summary>Analysis & AI models</summary>
+            <div className="grid">
+              {field("profile", "Performance", [
+                "Fast",
+                "Balanced",
+                "Maximum accuracy",
+                "Background",
+                "Low VRAM",
+                "CPU only",
+              ])}
+              {field("model", "Whisper", [
+                "off",
+                "tiny",
+                "base",
+                "small",
+                "large-v3",
+                "turbo",
+              ])}
+              {field("track", "Analysis audio track (0 first)")}
+              {o.model!=="turbo"&&o.model!=="off"&&field("translate", "English SRT · separate pass")}
+              {field("chat", "Request replay chat")}
+              {field("full", "Full conversation")}
+              {field("ocr", "Experimental feed OCR")}
+              {field("names", "Player aliases")}
+              {field("prompt", "Vocabulary")}
+              {field("triggers", "Triggers")}
+              {field("dictionary", "Corrections a=b,c=d")}
+              {field("weights", "Signal weights")}
+              {field("llm", "Local Ollama suggestions")}
+            </div>
+          </details>
+          <details>
+            <summary>Shorts & long video settings</summary>
+            <div className="grid">
+              {field("hook", "Opening preview")}
+              {field("autoFace", "Find webcam on import")}
+              {field("length", "Clip seconds")}
+              {field("limit", "Shorts · 0 all")}
+              {field("minutes", "Long video minutes")}
+              {field("layout", "Vertical layout", [
+                "Blur",
+                "Full HUD",
+                "Center",
+                "Face top",
+                "Floating",
+              ])}
+              {field("burn", "Burn captions")}
+              {field("script", "Subtitle script", [
+                "Original",
+                "Roman Telugu",
+                "Roman Hindi",
+                "Roman mixed",
+              ])}
+              {field("case", "Letter case", ["Original", "Upper", "Lower"])}
+              {field("color", "Active word #RRGGBB")}
+              {field("margin", "Bottom margin %")}
+              {field("muteWords", "Mask caption terms")}
+              {field("font", "Caption font")}
+              {field("size", "Caption size")}
+            </div>
+          </details>
+            </>
+          )}
+        </article>
+      </main>
+    </>
+  );
+}
+createRoot(document.querySelector("#root")).render(<Studio />);
