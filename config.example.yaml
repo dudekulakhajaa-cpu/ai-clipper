@@ -1,0 +1,10 @@
+# Reference for the browser settings. The application persists preferences in localStorage.
+profile: Balanced
+model: tiny
+length: 32
+limit: 5
+minutes: 10
+layout: Blur
+weights: "40,20,15,10,5,10"
+feed: [0.69,0,0.31,0.35]
+face: [0,0.45,0.24,0.27]

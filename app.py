@@ -1,0 +1,234 @@
+from media import *
+import sqlite3, threading, uuid, time, webbrowser, sys
+from fastapi import FastAPI, Request, HTTPException
+from fastapi.responses import FileResponse, JSONResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from concurrent.futures import ThreadPoolExecutor
+
+app = FastAPI(docs_url=None, redoc_url=None)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "testserver"])
+pool = ThreadPoolExecutor(1)
+db = sqlite3.connect(ROOT / "queue.db", check_same_thread=False)
+db.execute("create table if not exists jobs(id text primary key,data text)")
+jobs = {i: json.loads(d) for i, d in db.execute("select * from jobs")}
+lock = threading.RLock()
+codec = encoder()
+for j in jobs.values():
+    if j["state"] in ["Working", "Queued", "Paused"]:
+        j["state"] = "Interrupted"
+
+
+def save(j, **kw):
+    with lock, db:
+        j.update(kw)
+        jobs[j["id"]] = j
+        db.execute("insert or replace into jobs values(?,?)", (j["id"], json.dumps(j)))
+
+
+def process(j, render=False):
+    folder = ROOT / j["id"]
+    try:
+        for key in "Original Proxies Audio Analysis Transcripts Highlights Shorts Reels Long_Videos Subtitles Thumbnails Metadata Logs".split():
+            (folder / key).mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        save(j, state="Error", step=str(exc))
+        return
+    last_update = 0
+
+    def status(msg):
+        nonlocal last_update
+        while j["state"] == "Paused":
+            time.sleep(0.4)
+        if msg.startswith("Download ") and time.monotonic() - last_update < 1:
+            return
+        last_update = time.monotonic()
+        save(j, step=msg)
+        with (folder / "Logs" / "events.txt").open("a", encoding="utf8") as f:
+            print(time.ctime(), msg, file=f)
+
+    save(j, state="Working", render=render)
+    try:
+        o = j["options"]
+        if o["model"] not in ("off", "tiny", "base", "small", "large-v3", "turbo"):
+            raise ValueError("Unknown speech model")
+        if not (0 <= o["limit"] and o["minutes"] > 0 and 1 <= o["length"] <= 180):
+            raise ValueError(
+                "Choose a positive timeline length, nonnegative count and 1–180 second cuts."
+            )
+        src = (
+            Path(j["source"])
+            if not j["source"].startswith("https:")
+            else download(j["source"], o.get("height", 0), status, o.get("chat", False))
+        )
+        if (
+            not src.is_absolute()
+            or str(src).startswith(("\\\\", "//"))
+            or not src.is_file()
+        ):
+            raise ValueError(
+                "Provide an existing local drive path or HTTPS YouTube URL"
+            )
+        if src.suffix.lower() not in [".mp4", ".mov", ".webm", ".mkv"]:
+            raise ValueError("Unsupported format")
+        info = probe(src)
+        (folder / "Original" / "source.txt").write_text(str(src), encoding="utf8")
+        save(j, info=info, name=src.name)
+        import pipeline
+
+        if not render:
+            save(j, clips=pipeline.analyze(src, folder, info, o, status, codec))
+        if render or (o.get("auto") and j["clips"]):
+            save(j, render=True)
+            import copy
+
+            rendered = copy.deepcopy(j["clips"])
+            pipeline.export(src, folder, info, o, status, rendered, codec)
+            save(j, clips=rendered)
+        save(
+            j,
+            state="Ready",
+            step="Review highlights"
+            if j["clips"]
+            else "No peaks found. Add a manual cut.",
+        )
+    except Exception as e:
+        import traceback
+
+        save(j, state="Error", step=str(e))
+        (folder / "Logs" / "error.txt").write_text(
+            traceback.format_exc(), encoding="utf8"
+        )
+
+
+@app.middleware("http")
+async def guard(req: Request, call_next):
+    if req.headers.get("sec-fetch-site", "same-origin") not in [
+        "same-origin",
+        "none",
+    ] or (req.method == "POST" and req.headers.get("x-zany") != "1"):
+        return JSONResponse({}, 403)
+    return await call_next(req)
+
+
+@app.get("/")
+def home():
+    return FileResponse("index.html")
+
+
+@app.get("/bundle.js")
+def bundle():
+    return FileResponse("bundle.js")
+
+
+@app.get("/status")
+def state():
+    gpu = ""
+    try:
+        gpu = (
+            run(
+                "nvidia-smi",
+                "--query-gpu=name,memory.free,utilization.gpu",
+                "--format=csv,noheader",
+            )
+            .decode()
+            .strip()
+        )
+    except OSError:
+        pass
+    except ValueError:
+        pass
+    with lock:
+        return dict(
+            gpu=gpu,
+            cpu=psutil.cpu_percent(),
+            ram=psutil.virtual_memory().percent,
+            free=round(shutil.disk_usage(ROOT).free / 1e9, 1),
+            codec=codec,
+            root=str(ROOT),
+            models=[
+                p.name.split("--")[-1]
+                for p in (Path.home() / ".cache/huggingface/hub").glob(
+                    "models--*whisper*"
+                )
+                if list(p.glob("snapshots/*/model.bin"))
+            ],
+            total=sum(
+                bool(c.get("preview")) for job in jobs.values() for c in job["clips"]
+            ),
+            jobs=list(jobs.values())[::-1],
+        )
+
+
+@app.post("/upload")
+async def upload(req: Request, name: str):
+    ext = Path(name).suffix.lower()
+    if ext not in [".mov", ".mkv", ".mp4", ".webm"]:
+        raise HTTPException(400)
+    space(int(req.headers.get("content-length", 0)))
+    p = ROOT / "Imports" / uuid.uuid4().hex / Path(name).name
+    p.parent.mkdir(parents=True)
+    try:
+        with p.open("xb") as f:
+            async for chunk in req.stream():
+                f.write(chunk)
+    except BaseException:
+        p.unlink(missing_ok=True)
+        raise
+    return str(p)
+
+
+@app.post("/new")
+def new(data: dict):
+    j = dict(
+        id=uuid.uuid4().hex[:12],
+        source=data["source"].strip().strip('"'),
+        options=data["options"],
+        state="Queued",
+        step="Waiting",
+        clips=[],
+    )
+    save(j)
+    pool.submit(process, j)
+    return j["id"]
+
+
+@app.post("/job/{key}/{action}")
+def edit(key: str, action: str, data: dict):
+    if key not in jobs:
+        raise HTTPException(404)
+    j = jobs[key]
+    with lock:
+        if action == "open":
+            os.startfile(ROOT / key)
+        elif action == "pause" and j["state"] in ["Paused", "Working"]:
+            save(j, state="Paused" if j["state"] == "Working" else "Working")
+        elif j["state"] in ["Ready", "Error", "Interrupted"]:
+            if action in ["save", "export"]:
+                save(j, clips=data["clips"], options=data["options"])
+            if action in ["export", "retry", "reanalyze"]:
+                render = action == "export" or (
+                    action == "retry" and j.get("render", False)
+                )
+                save(j, state="Queued", render=render, options=data["options"])
+                pool.submit(process, j, render)
+        else:
+            raise HTTPException(409)
+    return True
+
+
+@app.get("/files/{key}/{path:path}")
+def files(key: str, path: str):
+    if key not in jobs:
+        raise HTTPException(404)
+    p = (ROOT / key / path).resolve()
+    if not p.is_relative_to(ROOT / key) or not p.is_file():
+        raise HTTPException(404)
+    return FileResponse(p)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    if "--quiet" not in sys.argv:
+        threading.Timer(2, lambda: webbrowser.open("http://127.0.0.1:8731")).start()
+    uvicorn.run(app, host="127.0.0.1", port=8731)

@@ -1,0 +1,181 @@
+﻿<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ZANY AI CLIPPER</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          15px/1.55 "Segoe UI",
+          sans-serif;
+        background: radial-gradient(
+            ellipse at top right,
+            #182335,
+            transparent 60%
+          )
+          fixed;
+      }
+      header,
+      main {
+        display: flex;
+        gap: 32px;
+        max-width: 1270px;
+        margin: auto;
+        padding: 24px 4%;
+      }
+      header {
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid #ffffff16;
+      }
+      strong {
+        font: bold italic 23px Arial;
+        color: #ff7738;
+        letter-spacing: -1px;
+      }
+      span {
+        color: #fafafa;
+      }
+      aside {
+        width: 220px;
+        flex-shrink: 0;
+      }
+      aside button {
+        width: 100%;
+        text-align: left;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      small,
+      h4 {
+        display: block;
+        color: #9aaac1;
+        overflow-wrap: anywhere;
+      }
+      h4,
+      article > small {
+        letter-spacing: 2px;
+        font-size: 11px;
+        font-weight: 700;
+        color: #70baff;
+      }
+      article {
+        flex: 1;
+        min-width: 0;
+        padding-top: 12px;
+      }
+      h1 {
+        font-size: clamp(24px, 4vw, 42px);
+        letter-spacing: -1.5px;
+        line-height: 1.15;
+        margin: 14px 0 26px;
+        overflow-wrap: anywhere;
+      }
+      button,
+      input,
+      select,
+      section,
+      details {
+        font: inherit;
+        color: inherit;
+        background: #181d26;
+        border: 1px solid #303846;
+        border-radius: 12px;
+        padding: 13px;
+        margin: 5px 5px 5px 0;
+        transition: 0.16s;
+      }
+      section,
+      details {
+        padding: 22px;
+        margin-bottom: 16px;
+      }
+      input,
+      select {
+        width: 100%;
+        background: #10141c;
+        accent-color: #ff7835;
+      }
+      input[type="checkbox"] {
+        width: 18px;
+        height: 18px;
+        vertical-align: middle;
+        margin-left: 12px;
+      }
+      input[type="file"] {
+        border: dashed 1px #52647d;
+        padding: 22px;
+      }
+      button,
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      button:hover,
+      .on {
+        background: #173556;
+        border-color: #549ae4;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .go {
+        background: #ff7738;
+        color: #160c07;
+        padding: 14px 24px;
+      }
+      .go:hover {
+        background: #ff975e;
+      }
+      label,
+      p {
+        display: block;
+        color: #bfcbdd;
+        margin: 14px 0;
+        overflow-wrap: anywhere;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 0 18px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 22% 22% 44% 10%;
+        gap: 0.5%;
+      }
+      video {
+        background: black;
+        width: 100%;
+        border-radius: 10px;
+        max-height: 490px;
+      }
+      .warn {
+        color: #ff965e;
+      }
+      @media (max-width: 760px) {
+        main,
+        header {
+          display: block;
+        }
+        aside {
+          width: auto;
+          margin-bottom: 20px;
+        }
+        aside button {
+          width: 45%;
+        }
+      }
+    </style>
+  </head>
+  <body style="background: #0e1015; color: white">
+    <div id="root"></div>
+    <script src="/bundle.js"></script>
+  </body>
+</html>

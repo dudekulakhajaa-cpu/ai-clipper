@@ -1,0 +1,13 @@
+node_modules/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.venv/
+env/
+.env*
+config.yaml
+*.log
+*.mp4
+*.mkv
+*.dem
+zany-journal*.json
