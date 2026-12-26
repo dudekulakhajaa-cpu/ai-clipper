@@ -36,7 +36,7 @@ def test_browser(tmp_path):
             page.get_by_role("button", name="Home").click()
             page.get_by_text("Cut here", exact=False).click(timeout=45000)
             page.get_by_text("Caption at playhead", exact=False).click()
-            page.get_by_text("Export accepted cuts").click()
+            page.get_by_role("button", name="Export accepted cuts").click()
             output = tmp_path / "jobs"
             for i in range(90):
                 if list(output.glob("*/Metadata/channel.json")):

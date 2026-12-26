@@ -4,6 +4,7 @@ Windows laptop with NVIDIA GeForce RTX 3050 6 GB, driver 581.80, Python 3.12.16.
 
 ## Implemented and tested
 
+- Run `node test_journal.cjs` to check journal watch-time and follower-rate aggregation and its empty state.
 - FastAPI landing page and status, cross-site request guard basics, invalid import, invalid media, disk reserve, URL parsing, simulated interruption and cached download reuse. Download transport was mocked.
 - Playwright with headless Microsoft Edge launched the local app, imported a synthetic video by path, added a manual cut and caption, then generated a timeline and metadata.
 - Synthetic 24-second clip with a planted audio peak produced one non-overlapping cut around second 12. A five-second 30 fps vertical export was 1080×1920. One early NVENC run took 6.625 seconds for analysis and exports with speech disabled. No duration extrapolation.

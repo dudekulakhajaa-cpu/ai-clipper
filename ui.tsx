@@ -1,5 +1,6 @@
 import React, { useState as state, useEffect as effect, useRef } from "react";
 import { createRoot } from "react-dom/client";
+import Journal from "./Journal";
 const initial = {
   auto: true,
   script: "Original",
@@ -457,6 +458,7 @@ function Studio() {
                   ＋ Cut here
                 </button>
               </div>
+              <Journal key={id} job={id} player={v} seek={seek} clip={c} />
               {c && (
                 <>
                   <h3>{c.reason}</h3>

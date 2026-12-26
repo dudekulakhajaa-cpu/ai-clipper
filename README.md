@@ -25,3 +25,34 @@ Word timestamps drive ASS highlighting. SRT and VTT group up to three words. Rom
 Projects default to %LOCALAPPDATA%\ZanyAIClipper\Projects. Set ZANY_HOME to a local folder before launch to change this. SQLite tracks the library. Imports and Downloads are shared caches. Original/source.txt references your recording. Keep the source available. The desktop folder may sync via OneDrive. Projects and models use separate local paths by default. No automatic publishing. Allow network access for installation, model weights and authorized imports. Optional Ollama sends transcript excerpts to the local service on port 11434. Enable it only with trusted local models and local-only service configuration. Generated text always requires review.
 
 See TESTING.md and TASKS.md for scope and limitations.
+
+## ZANYISLIVE • two-week CS2 experiment
+
+After processing, open a Ready job. The two panels below the player share a browser-local journal. Use the same browser profile and local address. Download the JSON before clearing browser data or deleting footage. The download contains notes and metrics only. There is no automatic import, match analysis or social account sync.
+
+### After each FACEIT match
+
+1. Review two lost fights and one won fight, including quiet rounds outside the suggested cuts. Pause before first contact. Say what the radar, audio, team calls, clock and economy told you. Separate information available then from what the replay reveals.
+2. In **CS2 review**, mark the decision time and write map, side, round, evidence and one alternative. For example, “Mirage CT R8, missed window AWP shot. No flash or trade available. Drop to jungle after the shot.” Use the replay button for five seconds of lead-in. A single POV cannot establish teammate vision or exact movement speed.
+3. Use the most repeated category in the last 20 notes as a practice idea. Counts reflect what you chose to log. Check progress separately with opportunities as the denominator. For example, record unsupported re-peeks out of ten missed AWP shots before and after practice. If the next ten have fewer, keep the routine and check another set.
+4. For a Deagle duel, check aim height and movement separately. If available, compare your observations with the definitions for crosshair placement, counter-strafing and trades in the [Leetify glossary](https://leetify.com/blog/leetify-stats-glossary/). Treat its historic thresholds as tool definitions.
+
+### Turn one decision into a post
+
+Try three posts each week on your main platform. Use six distinct rounds of similar length. Alternate Decision and Lesson openings, three of each. Keep language, edit pace and posting window similar. Save Reaction for the next experiment.
+
+- Decision opening — “I missed the AWP shot. Would you peek again?” Show the threat, let the choice play out, then show the consequence.
+- Lesson opening — “I gave him the same angle twice.” Replay just the second peek and point out the available cover.
+- Reaction opening — Keep your natural Telugu or Hindi call, then subtitle the meaning in English. Check names, slang and weapon captions manually.
+
+Seek to the setup, use **Cut here**, adjust the end and inspect the vertical preview. Keep the crosshair, opponent and relevant HUD visible. Check that an opening preview does not spoil the answer. Remove private voice chat and personal details before posting.
+
+### At 48 hours
+
+Select the matching clip and enter one result per platform in **Clip growth**. Leave unavailable follower data blank. Remove and re-enter corrections. The panel averages post watch times equally and divides total attributed follows by total views for posts with follower data. It includes all projects and dates. Use the JSON for a specific date range.
+
+Look for openings that improve both viewing and follows per 1,000 views. If only one improves, inspect the individual posts and repeat the test. Six posts are a pilot. The 48-hour window and cadence are experiment choices.
+
+- [YouTube Shorts analytics](https://support.google.com/youtube/answer/9314355?hl=en-gb) distinguishes staying versus swiping from duration among viewers who stayed. If people swipe early, test a clearer first frame.
+- [Instagram Reels insights](https://about.fb.com/news/2023/04/instagram-reels-trending-audio-and-gifts-updates/) explains average watch time. If viewers leave before the duel, try shortening the setup.
+- [TikTok recommendation overview](https://newsroom.tiktok.com/how-we-recommend-videos?lang=en-IE) describes completion as an interest signal. Check whether the replay earns its extra seconds. This overview does not establish current ranking weights.
