@@ -16,6 +16,15 @@ The editor requests the original video. If the browser cannot decode it, a warni
 
 Frame timing follows the source. Vertical framing crops or scales the picture to fit the layout. High-quality H.264 and AAC encoding is lossy. Keep the original for future edits. Higher resolutions need more disk space and rendering time.
 
+## Downloads and project removal
+
+Use **Add source** to queue a YouTube replay or local recording. **Downloads** shows the active job and numbered waiting list. Local file transfers finish before processing enters the queue.
+
+- **Pause** holds a waiting job immediately. Running downloads and processing stop at the next checkpoint so the next project can start.
+- **Resume** puts a paused project at the end. Downloads can reuse partial files. Some analysis or rendering steps may restart.
+- **Unqueue** keeps the project in your library. Choose **Add to queue** on its row to run it again.
+- **Remove project** permanently removes the library record, including project settings and cut edits, after confirmation. Pause a running job first. Original recordings, cached downloads, project folders, exported clips and browser journal entries remain on disk. Removing a project does not reclaim disk space.
+
 ## First cut
 
 1. Use the Home, Upload & Download, and Settings pages to navigate the studio. Settings apply to new projects. Tiny is a quick speech baseline; select off for editing without speech.

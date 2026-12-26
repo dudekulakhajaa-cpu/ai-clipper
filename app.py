@@ -14,7 +14,7 @@ jobs = {i: json.loads(d) for i, d in db.execute("select * from jobs")}
 lock = threading.RLock()
 codec = encoder()
 for j in jobs.values():
-    if j["state"] in ["Working", "Queued", "Paused"]:
+    if j["state"] in ["Working", "Queued", "Pausing", "Stopping"]:
         j["state"] = "Interrupted"
 
 
@@ -29,7 +29,30 @@ def save(j, **kw):
         db.execute("insert or replace into jobs values(?,?)", (j["id"], json.dumps(j)))
 
 
-def process(j, render=False):
+def enqueue(j, render=False):
+    with lock:
+        ticket = time.time_ns()
+        save(j, state="Queued", step="Waiting", render=render, ticket=ticket)
+        pool.submit(process, j, render, ticket)
+
+
+def process(j, render, ticket):
+    with lock:
+        if (jobs.get(j["id"]) is not j or j["state"] != "Queued"
+                or j["ticket"] != ticket):
+            return
+        save(j, state="Working", step="Starting")
+    try:
+        run_project(j, render)
+    finally:
+        with lock:
+            if j["state"] in ("Pausing", "Stopping"):
+                paused = j["state"] == "Pausing"
+                save(j, state="Paused" if paused else "Unqueued",
+                     step="Paused at checkpoint" if paused else "Removed from queue")
+
+
+def run_project(j, render):
     folder = ROOT / j["id"]
     try:
         for key in "Original Proxies Audio Analysis Transcripts Highlights Shorts Reels Previews Long_Videos Subtitles Thumbnails Metadata Logs".split():
@@ -41,7 +64,7 @@ def process(j, render=False):
 
     def status(msg):
         nonlocal last_update
-        while j["state"] == "Paused":
+        if j["state"] in ("Pausing", "Stopping"):
             raise PauseRequested()
         if msg.startswith("Download ") and time.monotonic() - last_update < 1:
             return
@@ -50,8 +73,8 @@ def process(j, render=False):
         with (folder / "Logs" / "events.txt").open("a", encoding="utf8") as f:
             print(time.ctime(), msg, file=f)
 
-    save(j, state="Working", render=render)
     try:
+        status("Checking available formats" if j["source"].startswith("https:") else "Opening recording")
         o = j["options"]
         if o["model"] not in ("off", "tiny", "base", "small", "large-v3", "turbo"):
             raise ValueError("Unknown speech model")
@@ -74,6 +97,7 @@ def process(j, render=False):
             )
         if src.suffix.lower() not in [".mp4", ".mov", ".webm", ".mkv"]:
             raise ValueError("Unsupported format")
+        status("Checking recording")
         info = probe(src)
         (folder / "Original" / "source.txt").write_text(str(src), encoding="utf8")
         title = src.stem
@@ -101,14 +125,16 @@ def process(j, render=False):
             else "No peaks found. Add a manual cut.",
         )
     except PauseRequested:
-        save(j, state="Paused", step="Paused at checkpoint")
+        return
     except Exception as e:
         import traceback
 
-        save(j, state="Error", step=str(e))
+        if j["state"] in ("Pausing", "Stopping"):
+            return
         (folder / "Logs" / "error.txt").write_text(
             traceback.format_exc(), encoding="utf8"
         )
+        save(j, state="Error", step=str(e))
 
 
 @app.middleware("http")
@@ -207,33 +233,41 @@ def new(data: dict):
         clips=[],
         name=name,
     )
-    save(j)
-    pool.submit(process, j)
+    enqueue(j)
     return j["id"]
 
 
 @app.post("/job/{key}/{action}")
 def edit(key: str, action: str, data: dict):
-    if key not in jobs:
-        raise HTTPException(404)
-    j = jobs[key]
     with lock:
+        if key not in jobs:
+            raise HTTPException(404)
+        j = jobs[key]
+        state = j["state"]
         if action == "open":
             os.startfile(ROOT / key)
-        elif action == "pause" and j["state"] in ["Paused", "Working"]:
-            save(j, state="Paused" if j["state"] == "Working" else "Working")
-        elif action == "resume" and j["state"] == "Paused":
-            save(j, state="Queued")
-            pool.submit(process, j, j.get("render", False))
-        elif j["state"] in ["Ready", "Error", "Interrupted"]:
+        elif action == "remove" and state not in ("Working", "Pausing", "Stopping"):
+            with db:
+                db.execute("delete from jobs where id=?", (key,))
+            del jobs[key]
+        elif action in ("pause", "unqueue") and state == "Working":
+            save(j, state="Pausing" if action == "pause" else "Stopping",
+                 step="Waiting for next checkpoint")
+        elif action == "pause" and state == "Queued":
+            save(j, state="Paused", step="Paused before starting")
+        elif action == "unqueue" and state in ("Queued", "Paused"):
+            save(j, state="Unqueued", step="Removed from queue")
+        elif action == "resume" and state in ("Paused", "Unqueued", "Interrupted", "Error"):
+            enqueue(j, j.get("render", False))
+        elif state in ["Ready", "Error", "Interrupted"] and action in ("save", "export", "retry", "reanalyze"):
             if action in ["save", "export"]:
                 save(j, clips=data["clips"], options=data["options"])
             if action in ["export", "retry", "reanalyze"]:
                 render = action == "export" or (
                     action == "retry" and j.get("render", False)
                 )
-                save(j, state="Queued", render=render, options=data["options"])
-                pool.submit(process, j, render)
+                j["options"] = data["options"]
+                enqueue(j, render)
         else:
             raise HTTPException(409)
     return True

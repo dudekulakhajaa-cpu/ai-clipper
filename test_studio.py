@@ -48,8 +48,39 @@ def test_paused_job_resume(monkeypatch):
         == 200
     )
     assert app_module.jobs[key]["state"] == "Queued"
-    assert submitted == [(app_module.process, app_module.jobs[key], True)]
+    assert submitted == [(app_module.process, app_module.jobs[key], True, app_module.jobs[key]["ticket"])]
     app_module.jobs.pop(key)
+
+
+def test_queue_controls(monkeypatch, tmp_path):
+    import app as studio
+    pending = []
+    monkeypatch.setattr(studio.pool, "submit", lambda *args: pending.append(args))
+    source = tmp_path / "original.mp4"
+    source.touch()
+    key = studio.new(dict(source=str(source), options={}))
+    job = studio.jobs[key]
+    studio.edit(key, "pause", {})
+    assert job["state"] == "Paused"
+    studio.edit(key, "unqueue", {})
+    assert job["state"] == "Unqueued"
+    studio.edit(key, "resume", {})
+    for command in ("pause", "unqueue"):
+        def simulate(active, render):
+            with pytest.raises(studio.HTTPException):
+                studio.edit(key, "remove", {})
+            studio.edit(key, command, {})
+        monkeypatch.setattr(studio, "run_project", simulate)
+        if command == "pause":
+            studio.process(*pending[0][1:])
+            assert job["state"] == "Queued"
+        studio.process(*pending[-1][1:])
+        assert job["state"] == ("Paused" if command == "pause" else "Unqueued")
+        studio.edit(key, "resume", {})
+    studio.edit(key, "remove", {})
+    studio.process(*pending[-1][1:])
+    assert key not in studio.jobs and source.exists()
+    assert studio.db.execute("select id from jobs where id=?", (key,)).fetchone() is None
 
 
 def test_3hours():

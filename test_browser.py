@@ -29,11 +29,12 @@ def test_browser(tmp_path):
             page.get_by_role("button", name="Settings").click()
             expect(page.get_by_text("Studio settings")).to_be_visible()
             expect(page.get_by_text("Highest available resolution and frame rate", exact=False)).to_be_visible()
-            page.get_by_role("button", name="Upload & Download").click()
+            page.get_by_role("button", name="Add source").click()
             expect(page.get_by_text("Choose your source")).to_be_visible()
             page.get_by_placeholder("Paste", exact=False).fill(str(src))
             page.get_by_text("Add to queue", exact=False).click()
-            page.get_by_role("button", name="Home").click()
+            expect(page.get_by_role("heading", name="Download queue")).to_be_visible()
+            page.get_by_role("button", name="View project").click()
             page.get_by_text("Cut here", exact=False).click(timeout=45000)
             player = page.locator("video").first
             expect(player).to_have_js_property("videoWidth", 640)
@@ -48,6 +49,11 @@ def test_browser(tmp_path):
             assert list(output.glob("*/Long_Videos/*.mp4")), page.locator(
                 "body"
             ).inner_text()
+            page.get_by_role("button", name="Downloads").click()
+            page.once("dialog", lambda dialog: dialog.accept())
+            page.get_by_role("button", name="Remove project").click()
+            expect(page.get_by_role("button", name="View project")).to_have_count(0)
+            assert src.exists() and list(output.glob("*/Long_Videos/*.mp4"))
             browser.close()
     finally:
         p.terminate()

@@ -58,7 +58,7 @@ function Studio() {
   const [s, S] = state<any>({ jobs: [] }),
     [id, I] = state(""),
     [page, Page] = state(
-      ["home", "upload", "settings"].includes(window.location.hash.slice(1))
+      ["home", "upload", "downloads", "settings"].includes(window.location.hash.slice(1))
         ? window.location.hash.slice(1)
         : "home",
     ),
@@ -88,7 +88,7 @@ function Studio() {
   effect(() => {
     const syncPage = () => {
       const next = window.location.hash.slice(1);
-      if (["home", "upload", "settings"].includes(next)) Page(next);
+      if (["home", "upload", "downloads", "settings"].includes(next)) Page(next);
     };
     window.addEventListener("hashchange", syncPage);
     return () => window.removeEventListener("hashchange", syncPage);
@@ -124,8 +124,8 @@ function Studio() {
         E("");
       }
       U("");
-      Page("home");
-      window.location.hash = "home";
+      Page("downloads");
+      window.location.hash = "downloads";
     } catch (e) {
       E(String(e));
     }
@@ -138,6 +138,45 @@ function Studio() {
     } catch (e) {
       E(String(e));
     }
+  }
+  async function manage(job, command) {
+    if (command === "remove" && !confirm(
+      "Remove " + (job.name || job.source) + " from your library? Project settings and cut edits will be lost. Recordings, exports and journal entries stay on disk."
+    )) return;
+    try {
+      await api("job/" + job.id + "/" + command, {});
+      if (command === "remove" && id === job.id) I("");
+      E("");
+      S(await api("status"));
+    } catch (e) {
+      E("Could not update project. Check its current status and try again. " + String(e));
+    }
+  }
+  function controls(job) {
+    const busy = ["Pausing", "Stopping"].includes(job.state);
+    const active = ["Working", "Queued"].includes(job.state);
+    return <>
+      {active && <button onClick={() => manage(job, "pause")}>Pause</button>}
+      {(active || job.state === "Paused") &&
+        <button onClick={() => manage(job, "unqueue")}>Unqueue</button>}
+      {["Paused", "Unqueued", "Interrupted", "Error"].includes(job.state) &&
+        <button onClick={() => manage(job, "resume")}>
+          {job.state === "Unqueued" ? "Add to queue" : job.state === "Error" ? "Retry" : "Resume"}
+        </button>}
+      {!busy && job.state !== "Working" &&
+        <button style={{color:"#ffa898"}} onClick={() => manage(job, "remove")}>Remove project</button>}
+    </>;
+  }
+  const waiting = s.jobs.filter(x => x.state === "Queued").sort((a,b) => a.ticket - b.ticket);
+  const running = s.jobs.filter(x => ["Working", "Stopping", "Pausing"].includes(x.state));
+  function queueRow(job, index) {
+    return <section key={job.id} style={{overflowWrap:"anywhere"}}>
+      <small>{job.state === "Queued" ? "#" + (index+1) + " · " : ""}{job.state} · {job.source.startsWith("https:") ? "YouTube" : "Local file"}</small>
+      <h3>{job.name || job.source}</h3>
+      <p className="muted">{job.step}</p>
+      <button onClick={() => { I(job.id); window.location.hash = "home"; }}>View project</button>
+      {controls(job)}
+    </section>;
   }
   function field(k, label, opts?) {
     return (
@@ -223,7 +262,8 @@ function Studio() {
         <nav aria-label="Main navigation">
           {[
             ["home", "Home"],
-            ["upload", "Upload & Download"],
+            ["upload", "Add source"],
+            ["downloads", "Downloads"],
             ["settings", "Settings"],
           ].map(([key, label]) => (
             <button
@@ -284,13 +324,14 @@ function Studio() {
               ? "ZANYISLIVE　 /　 CS2 STUDIO"
               : page === "upload"
                 ? "CREATE A PROJECT"
-                : "PREFERENCES"}
+                : page === "downloads" ? "LOCAL ENGINE" : "PREFERENCES"}
           </small>
           <h1>
             {page === "home"
               ? j?.name || "Your clipping workspace"
               : page === "upload"
-                ? "Upload & Download"
+                ? "Add source"
+                : page === "downloads" ? "Download queue"
                 : "Studio settings"}
           </h1>
           {page === "home" && !j && (
@@ -327,6 +368,21 @@ function Studio() {
               </div>
             </section>
           )}
+          {page === "downloads" && <>
+            <p>{running.length} active · {waiting.length} waiting</p>
+            <p className="muted">Downloads and local processing share one queue. Active jobs pause or stop at the next checkpoint. Resume adds a project to the end.</p>
+            <button className="go" onClick={() => window.location.hash = "upload"}>Add source</button>
+            {running.map(queueRow)}
+            {waiting.map(queueRow)}
+            {!running.length && !waiting.length && <p>Queue is empty.</p>}
+            {["Paused", "Unqueued", "Interrupted", "Error", "Ready"].map(status => {
+              const rows = s.jobs.filter(x => x.state === status);
+              return rows.length ? <React.Fragment key={status}>
+                <h2>{status === "Ready" ? "Completed" : status} · {rows.length}</h2>
+                {rows.map(queueRow)}
+              </React.Fragment> : null;
+            })}
+          </>}
           {page === "upload" && (
             <section
               onDrop={(e) => {
@@ -401,18 +457,7 @@ function Studio() {
               <button onClick={() => action("open")}>
                 Open project folder
               </button>
-              {["Working", "Paused"].includes(j.state) && (
-                <button
-                  onClick={() =>
-                    action(j.state === "Paused" ? "resume" : "pause")
-                  }
-                >
-                  {j.state === "Paused" ? "Resume" : "Pause at checkpoint"}
-                </button>
-              )}
-              {["Error", "Interrupted"].includes(j.state) && (
-                <button onClick={() => action("retry")}>Retry</button>
-              )}
+              {controls(j)}
             </>
           )}
           {err && <p className="warn">{err}</p>}
