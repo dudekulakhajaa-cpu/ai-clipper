@@ -106,7 +106,7 @@ def test_video(tmp_path):
     for folder in ["Shorts", "Reels", "Highlights", "Long_Videos"]:
         p = next((d / folder).glob("*.mp4"))
         v = probe(p)
-        assert v["width"] == (1080 if folder in ["Shorts", "Reels"] else 1920)
+        assert v["width"] == (360 if folder in ["Shorts", "Reels"] else 640)
         assert (
             v["fps"] == 30
             and v["codec"] == "h264"

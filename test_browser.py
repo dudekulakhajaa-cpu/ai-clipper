@@ -27,6 +27,9 @@ def test_browser(tmp_path):
             page.get_by_placeholder("Paste", exact=False).fill(str(src))
             page.get_by_text("Generate Highlights", exact=False).click()
             page.get_by_text("Cut here", exact=False).click(timeout=45000)
+            player = page.locator("video").first
+            expect(player).to_have_js_property("videoWidth", 640)
+            assert "/original/" in player.evaluate("v => v.currentSrc")
             page.get_by_text("Caption at playhead", exact=False).click()
             page.get_by_text("Export accepted cuts").click()
             output = tmp_path / "jobs"

@@ -20,20 +20,24 @@ def test_resume(monkeypatch, tmp_path):
         def extract_info(self, url):
             calls.append(url)
             assert self.params["continuedl"]
-            path = Path(self.params["outtmpl"].replace("%(ext)s", "mp4"))
+            path = Path(self.params["outtmpl"].replace("%(format_id)s", "1").replace("%(ext)s", "mp4"))
+            path.parent.mkdir(exist_ok=True)
+            if len(calls) > 2:
+                return {"requested_downloads": [{"filepath": str(path)}]}
             part = path.with_suffix(".part")
             if len(calls) == 1:
                 part.write_bytes(b"fragment")
                 raise ConnectionError()
             assert part.read_bytes() == b"fragment"
             ff("-f", "lavfi", "-i", "color=s=320x240:d=1", path)
+            return {"requested_downloads": [{"filepath": str(path)}]}
 
     monkeypatch.setattr(yt_dlp, "YoutubeDL", Fake)
-    args = ("https://youtu.be/12345678901", 1080, print)
+    args = ("https://youtu.be/12345678901", print)
     with pytest.raises(ConnectionError):
         download(*args)
     assert download(*args) == download(*args)
-    assert len(calls) == 2
+    assert len(calls) == 3
 
 
 @pytest.mark.parametrize("mode", ["Full HUD", "Face top", "Floating", "Center", "Blur"])
@@ -91,3 +95,51 @@ def test_script():
 
     assert display("అయ్యో भाई ZANY", dict(script="Roman mixed")) == "ayyo bhAI ZANY"
     assert display("bro", dict(muteWords="bro")) == "****"
+
+@pytest.mark.parametrize("height,rate", [(1080, "60000/1001"), (1440, "60"), (2160, "60")])
+def test_native_export(tmp_path, height, rate):
+    width = height * 16 // 9
+    for folder in "Highlights Shorts Reels Thumbnails Long_Videos Metadata".split():
+        (tmp_path / folder).mkdir()
+    src = tmp_path / "native.mp4"
+    ff("-f", "lavfi", "-i", f"testsrc2=s={width}x{height}:r={rate}:d=0.2",
+       "-preset", "ultrafast", "-c:v", "libx264", src)
+    options = dict(profile="CPU only", layout="Blur", limit=1, minutes=1)
+    cuts = [dict(start=0, end=0.2, keep=True, reason="Test", words=[])]
+    export(src, tmp_path, probe(src), options, print, cuts, "libx264")
+    for folder in ["Highlights", "Shorts", "Reels", "Long_Videos"]:
+        result = probe(next((tmp_path / folder).glob("*.mp4")))
+        expected = (height, width) if folder in ["Shorts", "Reels"] else (width, height)
+        assert (result["width"], result["height"]) == expected
+        assert result["fps"] == pytest.approx(float(Fraction(rate)), rel=0.001)
+
+
+def test_best_download(tmp_path, monkeypatch):
+    monkeypatch.setattr(media, "ROOT", tmp_path)
+    video = tmp_path / "source.mp4"
+    audio = tmp_path / "source.m4a"
+    ff("-f", "lavfi", "-i", "color=s=2560x1440:r=60:d=0.2", video)
+    ff("-f", "lavfi", "-i", "sine=d=0.2", audio)
+
+    class Offline(yt_dlp.YoutubeDL):
+        def __init__(self, params):
+            super().__init__({**params, "enable_file_urls": True})
+
+        def extract_info(self, url):
+            formats = [
+                dict(format_id=key, url=video.as_uri(), width=h*16//9, height=h,
+                     fps=fps, vbr=br, vcodec="avc1", acodec="none", ext="mp4")
+                for key, h, fps, br in [
+                    ("low", 1080, 60, 30000), ("slow", 1440, 30, 20000),
+                    ("fast", 1440, 60, 5000), ("best", 1440, 60, 10000)]
+            ]
+            formats.append(dict(format_id="audio", url=audio.as_uri(), ext="m4a",
+                                acodec="mp4a", vcodec="none"))
+            return self.process_ie_result(dict(id="12345678901", title="Test", formats=formats,
+                                               extractor="test", extractor_key="Test", webpage_url=url))
+
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", Offline)
+    path = download("https://youtu.be/12345678901", print)
+    assert path.parent.name == "best+audio"
+    assert probe(path)["audio"] == 1
+    assert download("https://youtu.be/12345678901", print) == path

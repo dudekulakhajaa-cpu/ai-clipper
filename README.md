@@ -2,6 +2,20 @@
 
 A Windows editing studio for Khaja / ZANYISLIVE. Double-click Start.bat and keep its console open. Visit http://127.0.0.1:8731 in Edge if needed. Close the server with Ctrl+C after work finishes.
 
+## Source quality
+
+YouTube imports check the formats available to yt-dlp on each run. The highest resolution wins, then frame rate and video bitrate. Older download height settings are ignored. A replay may initially have only lower resolutions while YouTube processes it. Check the source dimensions above the player and re-import later if necessary. The downloader reuses files for the same format combination.
+
+The editor requests the original video. If the browser cannot decode it, a warning identifies the 15 fps analysis preview. All renders read the original file. Restart the app after updating and re-import older projects to review a newly available higher resolution.
+
+| Stream | Highlights and compilations | Shorts and Reels |
+|---|---|---|
+| 1080p | 1920 × 1080 | 1080 × 1920 |
+| 1440p | 2560 × 1440 | 1440 × 2560 |
+| 2160p | 3840 × 2160 | 2160 × 3840 |
+
+Frame timing follows the source. Vertical framing crops or scales the picture to fit the layout. High-quality H.264 and AAC encoding is lossy. Keep the original for future edits. Higher resolutions need more disk space and rendering time.
+
 ## First cut
 
 1. For a quick check, use a 30–90 second recording with a distinct audio peak. Open Analysis & AI models before importing. Tiny is a quick speech baseline. Select off for editing without speech.

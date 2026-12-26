@@ -95,16 +95,7 @@ def probe(path):
         duration=float(data["format"]["duration"]),
         width=v["width"],
         height=v["height"],
-        fps=min(
-            60,
-            float(
-                Fraction(
-                    v["avg_frame_rate"]
-                    if v["avg_frame_rate"] != "0/0"
-                    else v["r_frame_rate"]
-                )
-            ),
-        ),
+        fps=float(Fraction(v["avg_frame_rate"] if v["avg_frame_rate"] != "0/0" else v["r_frame_rate"])),
         audio=sum(s["codec_type"] == "audio" for s in data["streams"]),
         codec=v["codec_name"],
     )
@@ -130,18 +121,14 @@ def video_id(url):
     return key
 
 
-def download(url, height, status, chat=False):
+QUALITY_ORDER = ["res", "fps", "vbr", "abr"]
+
+
+def download(url, status, chat=False):
     from yt_dlp import YoutubeDL
 
-    folder = ROOT / "Downloads" / video_id(url) / str(height)
+    folder = ROOT / "Downloads" / video_id(url) / "best"
     folder.mkdir(parents=True, exist_ok=True)
-    marker = folder / "complete.txt"
-    if (
-        marker.exists()
-        and (folder / marker.read_text()).is_file()
-        and (not chat or (folder / "stream.live_chat.json").exists())
-    ):
-        return folder / marker.read_text()
 
     def progress(d):
         total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
@@ -151,13 +138,15 @@ def download(url, height, status, chat=False):
             f"Download {got / 1e6:.1f} / {total / 1e6:.1f} MB Â· {(d.get('speed') or 0) / 1e6:.1f} MB/s"
         )
 
-    limit = f"[height<={height}]" if height else ""
     with YoutubeDL(
         dict(
             writesubtitles=chat,
             subtitleslangs=["live_chat"],
-            format=f"bv*{limit}+ba/b{limit}",
-            outtmpl=str(folder / "stream.%(ext)s"),
+            format="bv*+ba/b",
+            format_sort=QUALITY_ORDER,
+            format_sort_force=True,
+            skip_unavailable_fragments=False,
+            outtmpl=str(folder / "%(format_id)s" / "stream.%(ext)s"),
             js_runtimes={"node": {}},
             continuedl=True,
             noplaylist=True,
@@ -165,17 +154,14 @@ def download(url, height, status, chat=False):
             quiet=True,
         )
     ) as y:
-        y.extract_info("https://www.youtube.com/watch?v=" + video_id(url))
-    file = max(
-        (
-            p
-            for p in folder.glob("stream.*")
-            if p.suffix in [".webm", ".mkv", ".mp4", ".mov"]
-        ),
-        key=lambda p: p.stat().st_size,
-    )
-    probe(file)
-    marker.write_text(file.name)
+        info = y.extract_info("https://www.youtube.com/watch?v=" + video_id(url))
+    selected = info["requested_downloads"][0]
+    file = Path(selected["filepath"])
+    actual = probe(file)
+    if any(selected.get(k) and actual[k] != selected[k] for k in ("width", "height")):
+        raise ValueError("Download resolution differs from the selected stream")
+    if selected.get("fps") and actual["fps"] < selected["fps"] * 0.99:
+        raise ValueError("Download frame rate is below the selected stream")
     return file
 
 
@@ -204,13 +190,14 @@ def encoder():
 def encode(args, out, codec, proxy=False, progress=None):
     for name in dict.fromkeys([codec, "libx264"]):
         try:
-            opts = (
-                ["-preset", "veryfast", "-crf", "19"]
-                if name == "libx264"
-                else ["-b:v", "14M"]
-            )
-            if proxy and name != "libx264":
-                opts = ["-b:v", "1200k"]
+            if proxy:
+                opts = ["-preset", "veryfast", "-crf", "19"] if name == "libx264" else ["-b:v", "1200k"]
+            elif name == "libx264":
+                opts = ["-preset", "medium", "-crf", "15"]
+            elif name == "h264_nvenc":
+                opts = ["-preset", "p6", "-rc", "vbr", "-cq", "15", "-b:v", "0"]
+            else:
+                opts = ["-quality", "quality", "-rc", "cqp", "-qp_i", "15", "-qp_p", "16"]
             ff(
                 *args,
                 "-c:v",
@@ -221,7 +208,7 @@ def encode(args, out, codec, proxy=False, progress=None):
                 "-c:a",
                 "aac",
                 "-b:a",
-                "192k",
+                "192k" if proxy else "320k",
                 "-movflags",
                 "+faststart",
                 out,

@@ -12,7 +12,6 @@ const initial = {
   hook: true,
   autoFace: false,
   chat: false,
-  height: 0,
   profile: "Balanced",
   model: "tiny",
   layout: "Blur",
@@ -66,6 +65,7 @@ function Studio() {
     v = useRef<HTMLVideoElement>(null),
     [region, R] = state("feed"),
     drag = useRef<any>(null);
+  const [fallback, setFallback] = state("");
   const j = s.jobs.find((x) => x.id === id),
     c = cuts[index],
     ready = j?.state === "Ready",
@@ -81,6 +81,7 @@ function Studio() {
   }, []);
   effect(() => {
     if (j) {
+      setFallback("");
       O({ ...initial, ...j.options });
       C(j.clips);
       X(0);
@@ -311,10 +312,13 @@ function Studio() {
           {err && <p className="warn">{err}</p>}
           {ready && (
             <section>
+              <p>Source · {j.info.width} × {j.info.height} · {Number(j.info.fps.toFixed(3))} fps</p>
+              {fallback === id && <p className="warn">Original playback unavailable. Showing a 15 fps preview. Exports still use the original.</p>}
               <video
                 ref={v}
                 controls
-                src={file + "Proxies/review.mp4"}
+                src={fallback === id ? file + "Proxies/review.mp4" : "/original/" + id}
+                onError={() => setFallback(id)}
                 onLoadedMetadata={() => seek(c?.start || 0)}
               />
               <div>
@@ -530,7 +534,7 @@ function Studio() {
                 "Low VRAM",
                 "CPU only",
               ])}
-              {field("height", "Download height", [0, 720, 1080, 1440])}
+              <p>Highest available resolution · highest FPS at that resolution · source-size exports</p>
               {field("model", "Whisper", [
                 "off",
                 "tiny",

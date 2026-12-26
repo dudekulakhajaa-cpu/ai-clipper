@@ -58,7 +58,7 @@ def process(j, render=False):
         src = (
             Path(j["source"])
             if not j["source"].startswith("https:")
-            else download(j["source"], o.get("height", 0), status, o.get("chat", False))
+            else download(j["source"], status, o.get("chat", False))
         )
         if (
             not src.is_absolute()
@@ -214,6 +214,19 @@ def edit(key: str, action: str, data: dict):
         else:
             raise HTTPException(409)
     return True
+
+
+@app.get("/original/{key}")
+def original(key: str):
+    if key not in jobs or not jobs[key].get("info"):
+        raise HTTPException(404)
+    record = ROOT / key / "Original" / "source.txt"
+    if not record.is_file():
+        raise HTTPException(404)
+    path = Path(record.read_text(encoding="utf8"))
+    if path.suffix.lower() not in {".mp4", ".webm", ".mkv", ".mov"} or not path.is_file():
+        raise HTTPException(404)
+    return FileResponse(path)
 
 
 @app.get("/files/{key}/{path:path}")

@@ -243,23 +243,31 @@ def analyze(src, d, m, o, status, codec):
     return clips
 
 
-def layout(o):
-    fit = "scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2"
-    fill = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920"
+def layout(o, short_edge=1080):
+    w = max(2, round(short_edge / 2) * 2)
+    h = round(w * 8 / 9) * 2
+    size = f"{w}:{h}"
+    fit = f"scale={size}:flags=lanczos:force_original_aspect_ratio=decrease:force_divisible_by=2"
+    def fill(width, height):
+        box = f"{width}:{height}"
+        return f"scale={box}:flags=lanczos:force_original_aspect_ratio=increase,crop={box},setsar=1"
+
+    full = fill(w, h)
     if o["layout"] == "Center":
-        return fill
+        return full
     if o["layout"] == "Full HUD":
-        return fit + ",pad=1080:1920:(ow-iw)/2:(oh-ih)/2"
+        return fit + f",pad={size}:(ow-iw)/2:(oh-ih)/2"
     if o["layout"] == "Blur":
-        return f"split[a][b];[a]{fill},boxblur=24:2[bg];[b]{fit}[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2"
-    x, y, w, h = map(float, o["face"])
-    cam = f"split[a][b];[a]crop=iw*{w}:ih*{h}:iw*{x}:ih*{y},"
+        return f"split[a][b];[a]{full},boxblur=24:2[bg];[b]{fit}[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2"
+    x, y, fw, fh = map(float, o["face"])
+    cam = f"split[a][b];[a]crop=iw*{fw}:ih*{fh}:iw*{x}:ih*{y},"
+    def scaled(value):
+        return round(value * w / 2160) * 2
+
     if o["layout"] == "Floating":
-        return cam + f"scale=410:-2[cam];[b]{fill}[g];[g][cam]overlay=40:110"
-    return (
-        cam
-        + "scale=1080:580:force_original_aspect_ratio=increase,crop=1080:580[cam];[b]scale=1080:1340:force_original_aspect_ratio=increase,crop=1080:1340[g];[cam][g]vstack"
-    )
+        return cam + f"scale={scaled(410)}:-2:flags=lanczos[cam];[b]{full}[g];[g][cam]overlay={scaled(40)}:{scaled(110)}"
+    top = scaled(580)
+    return cam + f"{fill(w, top)}[cam];[b]{fill(w, h-top)}[g];[cam][g]vstack"
 
 
 def export(src, d, m, o, status, clips, codec):
@@ -293,13 +301,11 @@ def export(src, d, m, o, status, clips, codec):
             1,
             d / f"Thumbnails/{tag}.jpg",
         )
-        args = [
+        source_args = [
             "-ss",
             a,
             "-i",
             src,
-            "-t",
-            b - a,
             "-map",
             "0:v:0",
             "-map",
@@ -308,18 +314,13 @@ def export(src, d, m, o, status, clips, codec):
             "loudnorm=I=-16:TP=-1.5:LRA=11",
             "-ar",
             48000,
-            "-r",
-            m["fps"],
+            "-fps_mode", "passthrough",
         ]
         for vertical in [False, True]:
             if vertical and c not in shorts:
                 continue
             folder = "Shorts" if vertical else "Highlights"
-            vf = (
-                layout(o)
-                if vertical
-                else "scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1920:1080:(ow-iw)/2:(oh-ih)/2"
-            )
+            vf = layout(o, min(m["width"], m["height"])) if vertical else "pad=ceil(iw/2)*2:ceil(ih/2)*2"
             if c["words"]:
                 from speech import subtitles
 
@@ -327,7 +328,10 @@ def export(src, d, m, o, status, clips, codec):
                 if o["burn"]:
                     vf += ",ass=filename='" + ass.as_posix().replace(":", "\\:") + "'"
             out = d / f"{folder}/{tag}.mp4"
-            encode([*args, "-vf", vf + ",setsar=1"], out, codec)
+            render_args = [*source_args, "-vf", vf + ",setsar=1"]
+            encode([*render_args, "-t", b - a], out, codec)
+            if not vertical and c is cuts[0]:
+                opening_args = render_args
             if vertical:
                 c["preview"] = "Shorts/" + out.name
             if vertical:
@@ -349,11 +353,9 @@ def export(src, d, m, o, status, clips, codec):
             ),
         )
         hook = timeline / "opening.mp4"
-        encode(
-            ["-ss", offset, "-i", d / "Highlights" / (best["tag"] + ".mp4"), "-t", 4],
-            hook,
-            codec,
-        )
+        # Seek after filtering so burned captions keep their clip-relative timestamps.
+        duration = min(4, best["end"] - best["start"] - offset)
+        encode([*opening_args, "-ss", offset, "-t", duration], hook, codec)
         intro = "file 'opening.mp4'\n"
         o["openingDuration"] = probe(hook)["duration"]
     else:
