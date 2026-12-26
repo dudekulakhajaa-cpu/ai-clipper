@@ -18,11 +18,11 @@ Frame timing follows the source. Vertical framing crops or scales the picture to
 
 ## First cut
 
-1. For a quick check, use a 30–90 second recording with a distinct audio peak. Open Analysis & AI models before importing. Tiny is a quick speech baseline. Select off for editing without speech.
-2. Paste an absolute local file path to avoid an extra copy. Alternatively paste a YouTube replay you have rights to download and click Generate Highlights. Choosing or dropping files immediately copies them locally and queues processing with current settings. One job runs at a time.
-3. Auto Mode exports automatically. Turn it off before import for review first. Open a library item, click a score to seek, edit boundaries in source seconds, reject unwanted cuts, or use Cut here. With focus outside the controls, Space toggles playback, arrows seek, I and O mark boundaries.
+1. Use the Home, Upload & Download, and Settings pages to navigate the studio. Settings apply to new projects. Tiny is a quick speech baseline; select off for editing without speech.
+2. Paste an absolute local file path to avoid an extra copy. Alternatively paste an authorized YouTube replay URL. Downloads default to the best available quality and prefer higher frame rates when available. Choosing or dropping files copies them locally and queues processing with current settings. One job runs at a time.
+3. Auto Mode exports automatically. Turn it off before import for review first. Open a library item on Home, click a score to seek, edit boundaries in source seconds, reject unwanted cuts, or use Cut here. With focus outside the controls, Space toggles playback, arrows seek, I and O mark boundaries.
 4. Add or edit words at absolute source timestamps. Orange indicates confidence below 0.6. Save edits explicitly before leaving. Export accepted cuts to render changes. Pick a compilation category to create an additional group video. Verify classifications. Reels use the same encoded vertical video as Shorts.
-5. Open project folder for outputs. The long video uses chronological cuts with an optional short best-moment preview. Requested minutes cap the timeline. The default selection can use more candidates for the timeline than for Shorts. No footage is padded. Re-export can overwrite matching filenames and leave older, differently named renders. Check the current cuts before publishing.
+5. Open project folder for outputs. Landscape highlights retain the source resolution; selected Shorts/Reels use the source short edge, and other cuts get a lightweight 540×960 vertical preview. The long video uses chronological cuts with an optional short best-moment preview. Requested minutes cap the timeline. The default selection can use more candidates for the timeline than for Shorts. No footage is padded. Exports are re-encoded and may not be bit-for-bit identical to the source. Re-export can overwrite matching filenames and leave older, differently named renders. Check the current cuts before publishing.
 
 ## Calibration and ranking
 

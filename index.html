@@ -32,6 +32,27 @@
         align-items: center;
         justify-content: space-between;
         border-bottom: 1px solid #ffffff16;
+        gap: 20px;
+      }
+      nav {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      nav button {
+        margin: 0;
+        padding: 9px 13px;
+        color: #b9c5d6;
+        background: transparent;
+        border-color: transparent;
+        white-space: nowrap;
+      }
+      nav button.active {
+        color: white;
+        background: #182b42;
+        border-color: #315577;
       }
       strong {
         font: bold italic 23px Arial;
@@ -68,6 +89,14 @@
         flex: 1;
         min-width: 0;
         padding-top: 12px;
+      }
+      main.single article {
+        width: 100%;
+        max-width: 960px;
+        margin: 0 auto;
+      }
+      aside[hidden] {
+        display: none;
       }
       h1 {
         font-size: clamp(24px, 4vw, 42px);
@@ -133,6 +162,35 @@
       .go:hover {
         background: #ff975e;
       }
+      .welcome h2,
+      section h2 {
+        margin-top: 0;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 12px;
+        margin-top: 24px;
+      }
+      .stats > div {
+        padding: 16px;
+        background: #10141c;
+        border: 1px solid #303846;
+        border-radius: 12px;
+      }
+      .stats strong {
+        display: block;
+        color: white;
+        font: 700 24px "Segoe UI", sans-serif;
+        letter-spacing: 0;
+      }
+      .muted {
+        color: #93a2b7;
+      }
+      .settings-intro {
+        border-color: #38536f;
+        background: linear-gradient(135deg, #182333, #141922);
+      }
       label,
       p {
         display: block;
@@ -163,6 +221,13 @@
         main,
         header {
           display: block;
+        }
+        header nav {
+          justify-content: flex-start;
+          margin: 14px 0;
+        }
+        nav button {
+          padding: 8px 10px;
         }
         aside {
           width: auto;

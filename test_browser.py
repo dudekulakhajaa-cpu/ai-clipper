@@ -1,6 +1,8 @@
 import os, subprocess, sys, time, socket, tempfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
+
+os.environ["ZANY_HOME"] = tempfile.mkdtemp()
 from media import ff
 
 
@@ -24,14 +26,20 @@ def test_browser(tmp_path):
                     break
                 except Exception:
                     time.sleep(0.5)
+            page.get_by_role("button", name="Settings").click()
+            expect(page.get_by_text("Studio settings")).to_be_visible()
+            expect(page.get_by_text("Highest available resolution and frame rate", exact=False)).to_be_visible()
+            page.get_by_role("button", name="Upload & Download").click()
+            expect(page.get_by_text("Choose your source")).to_be_visible()
             page.get_by_placeholder("Paste", exact=False).fill(str(src))
-            page.get_by_text("Generate Highlights", exact=False).click()
+            page.get_by_text("Add to queue", exact=False).click()
+            page.get_by_role("button", name="Home").click()
             page.get_by_text("Cut here", exact=False).click(timeout=45000)
             player = page.locator("video").first
             expect(player).to_have_js_property("videoWidth", 640)
             assert "/original/" in player.evaluate("v => v.currentSrc")
             page.get_by_text("Caption at playhead", exact=False).click()
-            page.get_by_text("Export accepted cuts").click()
+            page.get_by_role("button", name="Export accepted cuts").click()
             output = tmp_path / "jobs"
             for i in range(90):
                 if list(output.glob("*/Metadata/channel.json")):

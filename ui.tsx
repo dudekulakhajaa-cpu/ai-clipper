@@ -57,11 +57,17 @@ async function api(path, body?) {
 function Studio() {
   const [s, S] = state<any>({ jobs: [] }),
     [id, I] = state(""),
+    [page, Page] = state(
+      ["home", "upload", "settings"].includes(window.location.hash.slice(1))
+        ? window.location.hash.slice(1)
+        : "home",
+    ),
     [o, O] = state({ ...initial, ...JSON.parse(localStorage.prefs || "{}") }),
     [url, U] = state(""),
     [err, E] = state(""),
     [cuts, C] = state<any[]>([]),
     [index, X] = state(0),
+    [previewError, PreviewError] = state(false),
     v = useRef<HTMLVideoElement>(null),
     [region, R] = state("feed"),
     drag = useRef<any>(null);
@@ -80,6 +86,14 @@ function Studio() {
     return () => clearInterval(t);
   }, []);
   effect(() => {
+    const syncPage = () => {
+      const next = window.location.hash.slice(1);
+      if (["home", "upload", "settings"].includes(next)) Page(next);
+    };
+    window.addEventListener("hashchange", syncPage);
+    return () => window.removeEventListener("hashchange", syncPage);
+  }, []);
+  effect(() => {
     if (j) {
       setFallback("");
       O({ ...initial, ...j.options });
@@ -87,6 +101,9 @@ function Studio() {
       X(0);
     }
   }, [id, j?.state, j?.clips[0]?.preview]);
+  effect(() => {
+    PreviewError(false);
+  }, [id, index]);
   function set(k, value) {
     let next = { ...o, [k]: value };
     O(next);
@@ -107,6 +124,8 @@ function Studio() {
         E("");
       }
       U("");
+      Page("home");
+      window.location.hash = "home";
     } catch (e) {
       E(String(e));
     }
@@ -134,11 +153,15 @@ function Studio() {
               )
             }
           >
-            {opts.map((x) => (
-              <option key={x} value={x}>
-                {x || "Original"}
-              </option>
-            ))}
+            {opts.map((x) => {
+              const value = Array.isArray(x) ? x[0] : x;
+              const text = Array.isArray(x) ? x[1] : x || "Original";
+              return (
+                <option key={value} value={value}>
+                  {text}
+                </option>
+              );
+            })}
           </select>
         ) : typeof o[k] === "boolean" ? (
           <input
@@ -197,20 +220,41 @@ function Studio() {
         <strong>
           ◢ ZANY <span>AI CLIPPER</span>
         </strong>
+        <nav aria-label="Main navigation">
+          {[
+            ["home", "Home"],
+            ["upload", "Upload & Download"],
+            ["settings", "Settings"],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              className={page === key ? "active" : ""}
+              aria-current={page === key ? "page" : undefined}
+              onClick={() => {
+                Page(key);
+                window.location.hash = key;
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
         <small>
           {s.codec}　 CPU {s.cpu}%　 RAM {s.ram}%　 {s.free} GB free
         </small>
       </header>
-      <main>
-        <aside>
+      <main className={page === "home" ? "" : "single"}>
+        <aside hidden={page !== "home"}>
           <h4>VIDEO LIBRARY</h4>
           <button
             onClick={() => {
               I("");
               O({ ...initial, ...JSON.parse(localStorage.prefs || "{}") });
+              Page("upload");
+              window.location.hash = "upload";
             }}
           >
-            ＋ New project
+            + New project
           </button>
           {s.jobs.map((x) => (
             <button
@@ -235,9 +279,55 @@ function Studio() {
           </small>
         </aside>
         <article>
-          <small>ZANYISLIVE　 /　 CS2 STUDIO</small>
-          <h1>{j?.name || "From stream to highlights."}</h1>
-          {!j ? (
+          <small>
+            {page === "home"
+              ? "ZANYISLIVE　 /　 CS2 STUDIO"
+              : page === "upload"
+                ? "CREATE A PROJECT"
+                : "PREFERENCES"}
+          </small>
+          <h1>
+            {page === "home"
+              ? j?.name || "Your clipping workspace"
+              : page === "upload"
+                ? "Upload & Download"
+                : "Studio settings"}
+          </h1>
+          {page === "home" && !j && (
+            <section className="welcome">
+              <h2>Turn your recordings into shareable moments.</h2>
+              <p>
+                Start from a local recording or an authorized YouTube video.
+                Review every cut before exporting.
+              </p>
+              <button
+                className="go"
+                onClick={() => {
+                  Page("upload");
+                  window.location.hash = "upload";
+                }}
+              >
+                Create a project
+              </button>
+              <div className="stats">
+                <div>
+                  <strong>{s.jobs.length}</strong>
+                  <small>Projects</small>
+                </div>
+                <div>
+                  <strong>
+                    {s.jobs.filter((job) => job.state === "Ready").length}
+                  </strong>
+                  <small>Ready to review</small>
+                </div>
+                <div>
+                  <strong>{s.jobs.filter((job) => ["Queued", "Working", "Paused"].includes(job.state)).length}</strong>
+                  <small>In progress</small>
+                </div>
+              </div>
+            </section>
+          )}
+          {page === "upload" && (
             <section
               onDrop={(e) => {
                 e.preventDefault();
@@ -245,19 +335,26 @@ function Studio() {
               }}
               onDragOver={(e) => e.preventDefault()}
             >
+              <h2>Choose your source</h2>
+              <p>
+                Downloads prefer the highest available resolution and the highest frame rate at that resolution. Local files are copied into your
+                project cache.
+              </p>
               <input
-                placeholder="Paste an authorized YouTube URL or local path"
+                aria-label="Video URL or file path"
+                placeholder="Paste an authorized YouTube video URL or local file path"
                 value={url}
                 onChange={(e) => U(e.target.value)}
               />
               <p>
-                Dropping files starts processing immediately. Drop recordings
-                here or choose files to start with the settings below
+                Or choose/drop one or more video files. Supported formats:
+                MP4, MOV, MKV and WebM.
               </p>
               <input
                 type="file"
                 multiple
                 accept=".mp4,.mov,.mkv,.webm"
+                aria-label="Choose local video files"
                 onChange={(e) => submit(Array.from(e.target.files))}
               />
               {field("auto", "ZANY Auto Mode")}
@@ -266,10 +363,15 @@ function Studio() {
                 disabled={!url.trim()}
                 onClick={() => submit([url])}
               >
-                Generate Highlights　 →
+                Add to queue
               </button>
+              <p className="muted">
+                Projects run one at a time. You can queue multiple sources and
+                pause a running project to let the next one proceed.
+              </p>
             </section>
-          ) : (
+          )}
+          {page === "home" && j && (
             <>
               <p>
                 {j.state}　 {j.step}
@@ -300,7 +402,11 @@ function Studio() {
                 Open project folder
               </button>
               {["Working", "Paused"].includes(j.state) && (
-                <button onClick={() => action("pause")}>
+                <button
+                  onClick={() =>
+                    action(j.state === "Paused" ? "resume" : "pause")
+                  }
+                >
                   {j.state === "Paused" ? "Resume" : "Pause at checkpoint"}
                 </button>
               )}
@@ -310,7 +416,7 @@ function Studio() {
             </>
           )}
           {err && <p className="warn">{err}</p>}
-          {ready && (
+          {page === "home" && ready && (
             <section>
               <p>Source · {j.info.width} × {j.info.height} · {Number(j.info.fps.toFixed(3))} fps</p>
               {fallback === id && <p className="warn">Original playback unavailable. Showing a 15 fps preview. Exports still use the original.</p>}
@@ -458,10 +564,29 @@ function Studio() {
                   </details>
                 </>
               )}
-              {c?.preview && (
+              {c && (
                 <details>
-                  <summary>Vertical preview</summary>
-                  <video controls src={file + c.preview} />
+                  <summary>
+                    Vertical preview {c.preview ? (c.preview.startsWith("Shorts/") ? "· full export" : "· 540 × 960") : "· pending export"}
+                  </summary>
+                  {!c.preview ? (
+                    <p className="muted">
+                      Export accepted cuts to build a vertical preview for every
+                      cut.
+                    </p>
+                  ) : previewError ? (
+                    <p className="warn">
+                      Preview could not be loaded. Export this project again
+                      to rebuild it.
+                    </p>
+                  ) : (
+                    <video
+                      controls
+                      preload="metadata"
+                      src={file + c.preview}
+                      onError={() => PreviewError(true)}
+                    />
+                  )}
                 </details>
               )}
               <small>
@@ -523,6 +648,18 @@ function Studio() {
               </details>
             </section>
           )}
+          {page === "settings" && (
+            <>
+          <section className="settings-intro">
+            <h2>Quality and workflow</h2>
+            <p>
+              Highest available resolution and frame rate. Landscape exports keep the source dimensions.
+              Shorts and Reels match the source short edge. Other cuts get lightweight vertical previews.
+            </p>
+            <div className="grid">
+              {field("auto", "Automatically export after analysis")}
+            </div>
+          </section>
           <details open>
             <summary>Analysis & AI models</summary>
             <div className="grid">
@@ -534,7 +671,6 @@ function Studio() {
                 "Low VRAM",
                 "CPU only",
               ])}
-              <p>Highest available resolution · highest FPS at that resolution · source-size exports</p>
               {field("model", "Whisper", [
                 "off",
                 "tiny",
@@ -586,6 +722,8 @@ function Studio() {
               {field("size", "Caption size")}
             </div>
           </details>
+            </>
+          )}
         </article>
       </main>
     </>

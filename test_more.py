@@ -23,14 +23,14 @@ def test_resume(monkeypatch, tmp_path):
             path = Path(self.params["outtmpl"].replace("%(format_id)s", "1").replace("%(ext)s", "mp4"))
             path.parent.mkdir(exist_ok=True)
             if len(calls) > 2:
-                return {"requested_downloads": [{"filepath": str(path)}]}
+                return {"title":"Recovered Test Stream", "requested_downloads": [{"filepath": str(path)}]}
             part = path.with_suffix(".part")
             if len(calls) == 1:
                 part.write_bytes(b"fragment")
                 raise ConnectionError()
             assert part.read_bytes() == b"fragment"
             ff("-f", "lavfi", "-i", "color=s=320x240:d=1", path)
-            return {"requested_downloads": [{"filepath": str(path)}]}
+            return {"title":"Recovered Test Stream", "requested_downloads": [{"filepath": str(path)}]}
 
     monkeypatch.setattr(yt_dlp, "YoutubeDL", Fake)
     args = ("https://youtu.be/12345678901", print)
@@ -38,6 +38,7 @@ def test_resume(monkeypatch, tmp_path):
         download(*args)
     assert download(*args) == download(*args)
     assert len(calls) == 3
+    assert (tmp_path / "Downloads/12345678901/best/1/title.txt").read_text(encoding="utf8") == "Recovered Test Stream"
 
 
 @pytest.mark.parametrize("mode", ["Full HUD", "Face top", "Floating", "Center", "Blur"])
@@ -61,7 +62,7 @@ def test_layout(mode, tmp_path):
 
 def test_timeline(tmp_path):
     d = tmp_path
-    for k in "Proxies Analysis Audio Transcripts Subtitles Highlights Shorts Reels Thumbnails Long_Videos Metadata".split():
+    for k in "Proxies Analysis Audio Transcripts Subtitles Highlights Shorts Reels Previews Thumbnails Long_Videos Metadata".split():
         (d / k).mkdir()
     src = d / "sample.mp4"
     ff(
@@ -86,6 +87,10 @@ def test_timeline(tmp_path):
     export(src, d, probe(src), o, print, cuts, encoder())
     assert probe(d / "Long_Videos/Funny.mp4")["duration"] >= 4.9
     assert len(list((d / "Shorts").glob("*.mp4"))) == 1
+    assert len(list((d / "Previews").glob("*.mp4"))) == 1
+    assert all(c["preview"] for c in cuts)
+    preview = probe(next((d / "Previews").glob("*.mp4")))
+    assert (preview["width"], preview["height"]) == (540, 960)
     assert abs(probe(d / "Long_Videos/ZANYISLIVE.mp4")["duration"] - 14) < 0.2
     assert len(json.loads((d / "Metadata/channel.json").read_text())["chapters"]) == 3
 

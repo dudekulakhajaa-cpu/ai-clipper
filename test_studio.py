@@ -4,10 +4,13 @@ os.environ["ZANY_HOME"] = tempfile.mkdtemp()
 from pipeline import *
 from speech import *
 from fastapi.testclient import TestClient
-from app import app
+from app import app, db, jobs
 
 
 def test_api():
+    jobs.clear()
+    with db:
+        db.execute("delete from jobs")
     client = TestClient(app)
     assert client.get("/").status_code == 200
     assert client.post("/new", json={}).status_code == 403
@@ -18,6 +21,35 @@ def test_api():
         ).status_code
         == 400
     )
+
+
+def test_paused_job_resume(monkeypatch):
+    import app as app_module
+
+    key = "pause-test"
+    app_module.jobs[key] = dict(
+        id=key,
+        source="https://youtu.be/12345678901",
+        options={},
+        state="Paused",
+        step="Paused at checkpoint",
+        clips=[],
+        render=True,
+    )
+    submitted = []
+    monkeypatch.setattr(app_module.pool, "submit", lambda *args: submitted.append(args))
+    client = TestClient(app)
+    assert (
+        client.post(
+            "/job/pause-test/resume",
+            json={"clips": [], "options": {}},
+            headers={"X-Zany": "1"},
+        ).status_code
+        == 200
+    )
+    assert app_module.jobs[key]["state"] == "Queued"
+    assert submitted == [(app_module.process, app_module.jobs[key], True)]
+    app_module.jobs.pop(key)
 
 
 def test_3hours():
@@ -54,7 +86,7 @@ def test_fallback(monkeypatch):
 
 def test_video(tmp_path):
     d = tmp_path
-    for k in "Proxies Analysis Audio Transcripts Subtitles Highlights Shorts Reels Thumbnails Long_Videos Metadata".split():
+    for k in "Proxies Analysis Audio Transcripts Subtitles Highlights Shorts Reels Previews Thumbnails Long_Videos Metadata".split():
         (d / k).mkdir()
     src = d / "sample.mp4"
     ff(
@@ -100,6 +132,7 @@ def test_video(tmp_path):
         dict(start=c["start"] + 1, end=c["start"] + 3, text="తెలుగు हिंदी hello")
     ]
     export(src, d, m, o, print, clips, codec)
+    assert clips[0]["preview"] == "Shorts/" + next((d / "Shorts").glob("*.mp4")).name
     assert "00:00:01,000 --> 00:00:03,000" in next(
         (d / "Subtitles").glob("*.srt")
     ).read_text(encoding="utf8")

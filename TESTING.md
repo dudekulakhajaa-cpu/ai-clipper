@@ -4,10 +4,12 @@ Windows laptop with NVIDIA GeForce RTX 3050 6 GB, driver 581.80, Python 3.12.16.
 
 ## Implemented and tested
 
+- Run `node test_journal.cjs` to check journal watch-time and follower-rate aggregation and its empty state.
 - FastAPI landing page and status, cross-site request guard basics, invalid import, invalid media, disk reserve, URL parsing, simulated interruption and cached download reuse. Download transport was mocked.
 - Playwright with headless Microsoft Edge launched the local app, imported a synthetic video by path, added a manual cut and caption, then generated a timeline and metadata.
 - Synthetic 24-second clip with a planted audio peak produced one non-overlapping cut around second 12. A five-second 30 fps vertical export was 1080×1920. One early NVENC run took 6.625 seconds for analysis and exports with speech disabled. No duration extrapolation.
 - FFprobe verified H.264, AAC, frame rates, sizes, durations and audio/video duration difference under 100 ms on generated clips. FFmpeg decoded outputs with error checks. This does not measure perceptual lip sync.
+- Download selection defaults to the highest available resolution up to 2160p and sorts by resolution and frame rate. Landscape exports preserve source dimensions; all accepted cuts receive a 540×960 vertical preview, while the Shorts limit controls full-size 1080×1920 outputs.
 - Five layouts at 60 fps on synthetic 1280×960 footage. Timeline with two cuts, opening preview, one Short and a separate Funny compilation. Proxy creation, CPU fallback and NVIDIA encoding. FFmpeg 9.1 failed the NVIDIA API check. Bundled FFmpeg 7.1 passed.
 - Synthetic OCR label, repeated feed deduplication, possible player matching, no-face negative test, multilingual SRT offsets, ASS burn-in and ITRANS mixed-script conversion. Native-speaker visual and timing acceptance is outstanding.
 - Manual integration check using Windows synthetic English speech in a 24-second clip with full conversation and auto export produced 17 timed words and a 20-second 1080×1920 30 fps clip with audio. The separate English pass returned the original English sentence.

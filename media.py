@@ -157,6 +157,9 @@ def download(url, status, chat=False):
         info = y.extract_info("https://www.youtube.com/watch?v=" + video_id(url))
     selected = info["requested_downloads"][0]
     file = Path(selected["filepath"])
+    title = (info.get("title") or "").strip()
+    if title:
+        (file.parent / "title.txt").write_text(title, encoding="utf8")
     actual = probe(file)
     if any(selected.get(k) and actual[k] != selected[k] for k in ("width", "height")):
         raise ValueError("Download resolution differs from the selected stream")

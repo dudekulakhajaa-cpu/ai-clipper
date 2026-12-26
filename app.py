@@ -18,6 +18,10 @@ for j in jobs.values():
         j["state"] = "Interrupted"
 
 
+class PauseRequested(Exception):
+    pass
+
+
 def save(j, **kw):
     with lock, db:
         j.update(kw)
@@ -28,7 +32,7 @@ def save(j, **kw):
 def process(j, render=False):
     folder = ROOT / j["id"]
     try:
-        for key in "Original Proxies Audio Analysis Transcripts Highlights Shorts Reels Long_Videos Subtitles Thumbnails Metadata Logs".split():
+        for key in "Original Proxies Audio Analysis Transcripts Highlights Shorts Reels Previews Long_Videos Subtitles Thumbnails Metadata Logs".split():
             (folder / key).mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         save(j, state="Error", step=str(exc))
@@ -38,7 +42,7 @@ def process(j, render=False):
     def status(msg):
         nonlocal last_update
         while j["state"] == "Paused":
-            time.sleep(0.4)
+            raise PauseRequested()
         if msg.startswith("Download ") and time.monotonic() - last_update < 1:
             return
         last_update = time.monotonic()
@@ -72,7 +76,12 @@ def process(j, render=False):
             raise ValueError("Unsupported format")
         info = probe(src)
         (folder / "Original" / "source.txt").write_text(str(src), encoding="utf8")
-        save(j, info=info, name=src.name)
+        title = src.stem
+        if j["source"].startswith("https:"):
+            title_file = src.parent / "title.txt"
+            if title_file.is_file():
+                title = title_file.read_text(encoding="utf8").strip() or title
+        save(j, info=info, name=title)
         import pipeline
 
         if not render:
@@ -91,6 +100,8 @@ def process(j, render=False):
             if j["clips"]
             else "No peaks found. Add a manual cut.",
         )
+    except PauseRequested:
+        save(j, state="Paused", step="Paused at checkpoint")
     except Exception as e:
         import traceback
 
@@ -179,13 +190,22 @@ async def upload(req: Request, name: str):
 
 @app.post("/new")
 def new(data: dict):
+    source = data["source"].strip().strip('"')
+    name = (
+        Path(source).stem
+        if not source.startswith("https:")
+        and not source.startswith("\\\\")
+        and not source.startswith("//")
+        else source
+    )
     j = dict(
         id=uuid.uuid4().hex[:12],
-        source=data["source"].strip().strip('"'),
+        source=source,
         options=data["options"],
         state="Queued",
         step="Waiting",
         clips=[],
+        name=name,
     )
     save(j)
     pool.submit(process, j)
@@ -202,6 +222,9 @@ def edit(key: str, action: str, data: dict):
             os.startfile(ROOT / key)
         elif action == "pause" and j["state"] in ["Paused", "Working"]:
             save(j, state="Paused" if j["state"] == "Working" else "Working")
+        elif action == "resume" and j["state"] == "Paused":
+            save(j, state="Queued")
+            pool.submit(process, j, j.get("render", False))
         elif j["state"] in ["Ready", "Error", "Interrupted"]:
             if action in ["save", "export"]:
                 save(j, clips=data["clips"], options=data["options"])

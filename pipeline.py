@@ -317,10 +317,16 @@ def export(src, d, m, o, status, clips, codec):
             "-fps_mode", "passthrough",
         ]
         for vertical in [False, True]:
-            if vertical and c not in shorts:
-                continue
-            folder = "Shorts" if vertical else "Highlights"
-            vf = layout(o, min(m["width"], m["height"])) if vertical else "pad=ceil(iw/2)*2:ceil(ih/2)*2"
+            is_short = c in shorts
+            if not vertical:
+                folder = "Highlights"
+                vf = "pad=ceil(iw/2)*2:ceil(ih/2)*2"
+            elif is_short:
+                folder = "Shorts"
+                vf = layout(o, min(m["width"], m["height"]))
+            else:
+                folder = "Previews"
+                vf = layout(o, 540)
             if c["words"]:
                 from speech import subtitles
 
@@ -329,13 +335,14 @@ def export(src, d, m, o, status, clips, codec):
                     vf += ",ass=filename='" + ass.as_posix().replace(":", "\\:") + "'"
             out = d / f"{folder}/{tag}.mp4"
             render_args = [*source_args, "-vf", vf + ",setsar=1"]
-            encode([*render_args, "-t", b - a], out, codec)
+            encode([*render_args, "-t", b - a], out, codec, proxy=vertical and not is_short)
             if not vertical and c is cuts[0]:
                 opening_args = render_args
-            if vertical:
+            if vertical and is_short:
                 c["preview"] = "Shorts/" + out.name
-            if vertical:
                 shutil.copyfile(out, d / "Reels" / out.name)
+            elif vertical:
+                c["preview"] = "Previews/" + out.name
             else:
                 parts.append(out)
     status("Assembling timeline")
