@@ -31,16 +31,23 @@ def test_browser(tmp_path):
             expect(page.get_by_text("Highest available resolution and frame rate", exact=False)).to_be_visible()
             page.get_by_role("button", name="Add source").click()
             expect(page.get_by_text("Choose your source")).to_be_visible()
+            page.get_by_label("Project workflow").select_option("review")
             page.get_by_placeholder("Paste", exact=False).fill(str(src))
             page.get_by_text("Add to queue", exact=False).click()
             expect(page.get_by_role("heading", name="Download queue")).to_be_visible()
             page.get_by_role("button", name="View project").click()
-            page.get_by_text("Cut here", exact=False).click(timeout=45000)
+            page.get_by_role("button", name="Gameplay Review").click(timeout=45000)
+            page.get_by_role("button", name="+1 frame").click()
+            page.get_by_label("Round note").fill("Test duel")
+            page.get_by_role("button", name="Log at playhead").click()
+            expect(page.get_by_text("Test duel", exact=False)).to_be_visible()
+            page.get_by_role("button", name="Clip this moment").click()
             player = page.locator("video").first
             expect(player).to_have_js_property("videoWidth", 640)
             assert "/original/" in player.evaluate("v => v.currentSrc")
             page.get_by_text("Caption at playhead", exact=False).click()
-            page.get_by_role("button", name="Export accepted cuts").click()
+            page.get_by_role("button", name="Long-form Video").click()
+            page.get_by_role("button", name="Export long-form video").click()
             output = tmp_path / "jobs"
             for i in range(90):
                 if list(output.glob("*/Metadata/channel.json")):
@@ -49,6 +56,14 @@ def test_browser(tmp_path):
             assert list(output.glob("*/Long_Videos/*.mp4")), page.locator(
                 "body"
             ).inner_text()
+            assert not list(output.glob("*/Shorts/*.mp4"))
+            page.get_by_role("button", name="Clipping", exact=True).click()
+            page.get_by_role("button", name="Export clips").click()
+            for _ in range(90):
+                if list(output.glob("*/Reels/*.mp4")):
+                    break
+                page.wait_for_timeout(500)
+            assert list(output.glob("*/Reels/*.mp4"))
             page.get_by_role("button", name="Downloads").click()
             page.once("dialog", lambda dialog: dialog.accept())
             page.get_by_role("button", name="Remove project").click()

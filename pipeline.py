@@ -270,21 +270,29 @@ def layout(o, short_edge=1080):
     return cam + f"{fill(w, top)}[cam];[b]{fill(w, h-top)}[g];[cam][g]vstack"
 
 
-def export(src, d, m, o, status, clips, codec):
+def export(src, d, m, o, status, clips, codec, target="all"):
     if o["profile"] in ["CPU only", "Background"]:
         codec = "libx264"
-    cuts = [c for c in clips if c["keep"]]
+    long_only = target == "long"
+    cuts = [c for c in clips if c.get("episode", c["keep"])] if long_only else [
+        c for c in clips if c["keep"]
+    ]
+    if long_only:
+        cuts.sort(key=lambda c: (c.get("position", float("inf")), c["start"]))
+        (d / "Long_Videos" / "Segments").mkdir(exist_ok=True)
     if not cuts:
         raise ValueError("Accept at least one cut")
-    for c in clips:
-        c.pop("preview", None)
+    if not long_only:
+        for c in clips:
+            c.pop("preview", None)
     for c in cuts:
         if not 0 <= c["start"] < c["end"] <= m["duration"] + 0.001:
             raise ValueError("Invalid cut times")
     space(sum(c["end"] - c["start"] for c in cuts) * 9000000)
     parts = []
     shorts = cuts[: int(o["limit"]) or None]
-    for i, c in enumerate(sorted(cuts, key=lambda a: a["start"])):
+    ordered = cuts if long_only else sorted(cuts, key=lambda a: a["start"])
+    for i, c in enumerate(ordered):
         a, b = c["start"], c["end"]
         tag = (
             f"{i + 1:03}_{int(a) // 3600:02}-{int(a) // 60 % 60:02}-{int(a) % 60:02}_"
@@ -317,9 +325,11 @@ def export(src, d, m, o, status, clips, codec):
             "-fps_mode", "passthrough",
         ]
         for vertical in [False, True]:
+            if vertical and long_only:
+                continue
             is_short = c in shorts
             if not vertical:
-                folder = "Highlights"
+                folder = "Long_Videos/Segments" if long_only else "Highlights"
                 vf = "pad=ceil(iw/2)*2:ceil(ih/2)*2"
             elif is_short:
                 folder = "Shorts"
@@ -345,9 +355,11 @@ def export(src, d, m, o, status, clips, codec):
                 c["preview"] = "Previews/" + out.name
             else:
                 parts.append(out)
+    if target == "clips":
+        return
     status("Assembling timeline")
     timeline = d / "Long_Videos"
-    target = max(1, o["minutes"] * 60)
+    duration_limit = max(1, o["minutes"] * 60)
     manifest = timeline / "cuts.txt"
     intro = ""
     if len(parts) > 1 and o.get("hook", True):
@@ -367,9 +379,8 @@ def export(src, d, m, o, status, clips, codec):
         o["openingDuration"] = probe(hook)["duration"]
     else:
         o["openingDuration"] = 0
-    manifest.write_text(
-        intro + "".join(f"file '../Highlights/{p.name}'\n" for p in parts)
-    )
+    prefix = "Segments" if long_only else "../Highlights"
+    manifest.write_text(intro + "".join(f"file '{prefix}/{p.name}'\n" for p in parts))
     ff(
         "-f",
         "concat",
@@ -378,7 +389,7 @@ def export(src, d, m, o, status, clips, codec):
         "-i",
         manifest,
         "-t",
-        target,
+        duration_limit,
         "-c",
         "copy",
         "-movflags",
@@ -397,12 +408,12 @@ def export(src, d, m, o, status, clips, codec):
         "Skill",
     ]:
         chosen = [
-            c for c in sorted(cuts, key=lambda x: x["start"]) if c.get("group") == group
+            c for c in ordered if c.get("group") == group
         ]
         if chosen:
             playlist = timeline / (group + ".txt")
             playlist.write_text(
-                "".join("file '../Highlights/" + c["tag"] + ".mp4'\n" for c in chosen)
+                "".join(f"file '{prefix}/" + c["tag"] + ".mp4'\n" for c in chosen)
             )
             ff(
                 "-f",
@@ -417,4 +428,4 @@ def export(src, d, m, o, status, clips, codec):
             )
     from publish import metadata
 
-    metadata(d, cuts, o)
+    metadata(d, ordered, o)

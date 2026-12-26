@@ -115,7 +115,10 @@ def run_project(j, render):
             import copy
 
             rendered = copy.deepcopy(j["clips"])
-            pipeline.export(src, folder, info, o, status, rendered, codec)
+            target = j.get("target", "all")
+            pipeline.export(src, folder, info, o, status, rendered, codec, target)
+            if target != "clips":
+                save(j, timeline=time.time_ns() // 1000000)
             save(j, clips=rendered)
         save(
             j,
@@ -216,6 +219,11 @@ async def upload(req: Request, name: str):
 
 @app.post("/new")
 def new(data: dict):
+    workflow = data.get("workflow", "all")
+    if workflow not in ("all", "clips", "long", "review"):
+        raise HTTPException(400)
+    if workflow == "review":
+        data["options"]["auto"] = False
     source = data["source"].strip().strip('"')
     name = (
         Path(source).stem
@@ -232,6 +240,8 @@ def new(data: dict):
         step="Waiting",
         clips=[],
         name=name,
+        workflow=workflow,
+        target="clips" if workflow == "review" else workflow,
     )
     enqueue(j)
     return j["id"]
@@ -260,6 +270,14 @@ def edit(key: str, action: str, data: dict):
         elif action == "resume" and state in ("Paused", "Unqueued", "Interrupted", "Error"):
             enqueue(j, j.get("render", False))
         elif state in ["Ready", "Error", "Interrupted"] and action in ("save", "export", "retry", "reanalyze"):
+            if action in ("export", "reanalyze"):
+                target = data.get("target", "all") if action == "export" else j.get("workflow", "all")
+                if action == "reanalyze" and target == "review":
+                    target = "clips"
+                    data["options"]["auto"] = False
+                if target not in ("all", "long", "clips"):
+                    raise HTTPException(400)
+                j["target"] = target
             if action in ["save", "export"]:
                 save(j, clips=data["clips"], options=data["options"])
             if action in ["export", "retry", "reanalyze"]:

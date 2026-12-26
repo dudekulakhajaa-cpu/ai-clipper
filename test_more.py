@@ -93,6 +93,16 @@ def test_timeline(tmp_path):
     assert (preview["width"], preview["height"]) == (540, 960)
     assert abs(probe(d / "Long_Videos/ZANYISLIVE.mp4")["duration"] - 14) < 0.2
     assert len(json.loads((d / "Metadata/channel.json").read_text())["chapters"]) == 3
+    existing = [c["preview"] for c in cuts]
+    cuts[0].update(position=0, keep=False, episode=True)
+    cuts[1].update(position=1, episode=True)
+    o["hook"] = False
+    export(src, d, probe(src), o, print, cuts, "libx264", "long")
+    assert [c["preview"] for c in cuts] == existing
+    manifest = (d / "Long_Videos/cuts.txt").read_text().splitlines()
+    assert "motion" in manifest[0] and "reaction" in manifest[1]
+    chapters = json.loads((d / "Metadata/channel.json").read_text())["chapters"]
+    assert chapters == ["00:00  motion", "00:05  reaction phrase"]
 
 
 def test_script():

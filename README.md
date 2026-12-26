@@ -2,6 +2,14 @@
 
 A Windows editing studio for Khaja / ZANYISLIVE. Double-click Start.bat and keep its console open. Visit http://127.0.0.1:8731 in Edge if needed. Close the server with Ctrl+C after work finishes.
 
+## Three project workflows
+
+Choose a workflow in **Add source** before importing. Open a ready project to switch between tools without downloading the recording again.
+
+- **Clipping** edits individual cuts, captions and groups. Export clips creates landscape highlights and vertical Shorts/Reels up to the configured Shorts count. The combined option also creates a chronological video.
+- **Long-form Video** lets you include or exclude segments and move them into playback order. New segments start with their Clipping acceptance setting until you override it. Set a maximum duration, optionally preview the first segment, and save or export the timeline. The result is in `Long_Videos/ZANYISLIVE.mp4`. The combined export also writes this path, so copy any version you want to keep before exporting again.
+- **Gameplay Review** skips automatic exports on import. Step by the estimated frame interval, slow down playback, and log CS2 decisions or mistakes. **Clip this moment** opens Clipping with up to five seconds of lead-in. Notes stay in the browser. Frame steps use the average frame rate and can be approximate with variable-rate recordings.
+
 ## Source quality
 
 YouTube imports check the formats available to yt-dlp on each run. The highest resolution wins, then frame rate and video bitrate. Older download height settings are ignored. A replay may initially have only lower resolutions while YouTube processes it. Check the source dimensions above the player and re-import later if necessary. The downloader reuses files for the same format combination.

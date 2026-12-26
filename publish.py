@@ -16,7 +16,7 @@ def metadata(d, cuts, o):
     ]
     clock = o.get("openingDuration", 0)
     chapters = ["00:00  Preview"] if clock else []
-    for c in sorted(cuts, key=lambda c: c["start"]):
+    for c in cuts:
         if clock >= o["minutes"] * 60:
             break
         chapters.append(f"{int(clock) // 60:02}:{int(clock) % 60:02}  {c['reason']}")

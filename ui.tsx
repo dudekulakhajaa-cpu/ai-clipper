@@ -55,6 +55,8 @@ async function api(path, body?) {
   return r.json();
 }
 function Studio() {
+  const [mode, setMode] = state("clips");
+  const [workflow, chooseWorkflow] = state("all");
   const [s, S] = state<any>({ jobs: [] }),
     [id, I] = state(""),
     [page, Page] = state(
@@ -102,6 +104,9 @@ function Studio() {
     }
   }, [id, j?.state, j?.clips[0]?.preview]);
   effect(() => {
+    if (j) setMode(["long","review"].includes(j.workflow) ? j.workflow : "clips");
+  }, [j?.id]);
+  effect(() => {
     PreviewError(false);
   }, [id, index]);
   function set(k, value) {
@@ -120,7 +125,7 @@ function Studio() {
           typeof input === "string"
             ? input
             : await api("upload?name=" + encodeURIComponent(input.name), input);
-        I(await api("new", { source, options: o }));
+        I(await api("new", { source, options: o, workflow }));
         E("");
       }
       U("");
@@ -130,9 +135,9 @@ function Studio() {
       E(String(e));
     }
   }
-  async function action(a) {
+  async function action(a, target="all") {
     try {
-      await api("job/" + id + "/" + a, { clips: cuts, options: o });
+      await api("job/" + id + "/" + a, { clips: cuts, options: o, target });
       E(a === "save" ? "Saved" : "");
       S(await api("status"));
     } catch (e) {
@@ -241,7 +246,7 @@ function Studio() {
       }
       if (e.key === "ArrowRight") seek(player.currentTime + 1);
       if (e.key === "ArrowLeft") seek(player.currentTime - 1);
-      if (c && ["i", "o"].includes(e.key))
+      if (mode === "clips" && c && ["i", "o"].includes(e.key))
         change({
           [e.key === "i" ? "start" : "end"]:
             Math.round(player.currentTime * 100) / 100,
@@ -252,6 +257,21 @@ function Studio() {
   });
   function seek(t) {
     if (v.current) v.current.currentTime = t;
+  }
+  const order = cuts.map((_, i) => i).sort((a,b) =>
+    (cuts[a].position ?? Infinity) - (cuts[b].position ?? Infinity) || cuts[a].start - cuts[b].start);
+  const episode = order.map(i => cuts[i]).filter(x => x.episode ?? x.keep);
+  const seconds = episode.reduce((n,x) => n + x.end - x.start, 0) +
+    (o.hook && episode.length > 1 ? Math.min(4, episode[0].end - episode[0].start) : 0);
+  function move(i, step) {
+    const next = [...order];
+    [next[i],next[i+step]] = [next[i+step],next[i]];
+    C(cuts.map((cut,k) => ({...cut,position:next.indexOf(k)})));
+  }
+  function stepFrame(direction) {
+    const player = v.current;
+    player.pause();
+    seek(Math.max(0, player.currentTime + direction / (fallback === id ? 15 : j.info.fps)));
   }
   return (
     <>
@@ -392,6 +412,16 @@ function Studio() {
               onDragOver={(e) => e.preventDefault()}
             >
               <h2>Choose your source</h2>
+              <label>Project workflow
+                <select value={workflow} onChange={e => chooseWorkflow(e.target.value)}>
+                  <option value="all">Clipping + Long-form Video</option>
+                  <option value="clips">Clipping</option>
+                  <option value="long">Long-form Video</option>
+                  <option value="review">Gameplay Review</option>
+                </select>
+              </label>
+              {workflow === "review" ? <p>Analyze the recording for review without automatically exporting videos.</p>
+                : field("auto", "ZANY Auto Mode")}
               <p>
                 Downloads prefer the highest available resolution and the highest frame rate at that resolution. Local files are copied into your
                 project cache.
@@ -413,7 +443,6 @@ function Studio() {
                 aria-label="Choose local video files"
                 onChange={(e) => submit(Array.from(e.target.files))}
               />
-              {field("auto", "ZANY Auto Mode")}
               <button
                 className="go"
                 disabled={!url.trim()}
@@ -440,7 +469,7 @@ function Studio() {
                 >
                   Processing log
                 </a>
-                {ready && j.clips.some((a) => a.preview) && (
+                {ready && (j.timeline || (!j.target && j.clips.some((a) => a.preview))) && (
                   <>
                     　
                     <a
@@ -463,6 +492,11 @@ function Studio() {
           {err && <p className="warn">{err}</p>}
           {page === "home" && ready && (
             <section>
+              <nav aria-label="Project tools">
+                {[["clips","Clipping"],["long","Long-form Video"],["review","Gameplay Review"]].map(([key,label]) =>
+                  <button key={key} className={mode===key ? "active" : ""} aria-pressed={mode===key}
+                    onClick={() => {v.current.playbackRate = 1; setMode(key)}}>{label}</button>)}
+              </nav>
               <p>Source · {j.info.width} × {j.info.height} · {Number(j.info.fps.toFixed(3))} fps</p>
               {fallback === id && <p className="warn">Original playback unavailable. Showing a 15 fps preview. Exports still use the original.</p>}
               <video
@@ -472,8 +506,39 @@ function Studio() {
                 onError={() => setFallback(id)}
                 onLoadedMetadata={() => seek(c?.start || 0)}
               />
+              {mode === "review" && <>
+                <h3>Review the duel</h3>
+                <button onClick={() => stepFrame(-1)}>−1 frame</button>
+                <button onClick={() => stepFrame(1)}>+1 frame</button>
+                {[0.25,0.5,1].map(rate => <button key={rate} onClick={() => {
+                  v.current.playbackRate = rate;
+                  v.current.play();
+                }}>{rate}×</button>)}
+                <button onClick={() => {seek(Math.max(0,v.current.currentTime-5));v.current.play()}}>Replay last 5s</button>
+              </>}
+              {mode === "long" && <>
+                <h3>Episode timeline · {episode.length} segments</h3>
+                <div className="grid">{field("minutes","Maximum minutes")}{field("hook","Preview first segment")}</div>
+                <p>Estimated length · {Math.ceil(Math.min(seconds, o.minutes*60))}s
+                  {seconds > o.minutes*60 && " · The time limit trims this timeline."}</p>
+                <small>Choose segments and arrange the playback order. Edit start and end times in Clipping.</small>
+                {order.map((i,n) => <div key={i}>
+                  <label><input type="checkbox" checked={cuts[i].episode ?? cuts[i].keep}
+                    onChange={e => C(cuts.map((cut,k)=> k===i ? {...cut,episode:e.target.checked} : cut))}/>
+                    {n+1}. {cuts[i].reason}</label>
+                  <button onClick={()=>{X(i);seek(cuts[i].start)}}>{cuts[i].start}s – {cuts[i].end}s</button>
+                  <button disabled={!n} onClick={()=>move(n,-1)}>Move up</button>
+                  <button disabled={n===order.length-1} onClick={()=>move(n,1)}>Move down</button>
+                </div>)}
+                <button onClick={()=>action("save")}>Save timeline</button>
+                <button className="go" disabled={!episode.length || o.minutes<=0}
+                  onClick={()=>action("export","long")}>Export long-form video</button>
+                {j.timeline && <details><summary>Last exported video</summary>
+                  <video controls src={file+"Long_Videos/ZANYISLIVE.mp4?v="+j.timeline}/>
+                </details>}
+              </>}
               <div>
-                {cuts.map((a, i) => (
+                {mode === "clips" && cuts.map((a, i) => (
                   <button
                     className={index === i ? "on" : ""}
                     key={i}
@@ -488,7 +553,9 @@ function Studio() {
                 ))}
                 <button
                   onClick={() => {
-                    let start = Math.floor(v.current.currentTime);
+                    let start = Math.max(0, Math.floor(v.current.currentTime) - (mode==="review" ? 5 : 0));
+                    v.current.playbackRate = 1;
+                    setMode("clips");
                     X(cuts.length);
                     C([
                       ...cuts,
@@ -503,10 +570,11 @@ function Studio() {
                     ]);
                   }}
                 >
-                  ＋ Cut here
+                  {mode==="review" ? "Clip this moment" : "＋ Cut here"}
                 </button>
               </div>
-              <Journal key={id} job={id} player={v} seek={seek} clip={c} />
+              {mode !== "long" && <Journal key={id} job={id} player={v} seek={seek} clip={c} mode={mode} />}
+              {mode === "clips" && <>
               {c && (
                 <>
                   <h3>{c.reason}</h3>
@@ -639,9 +707,10 @@ function Studio() {
                 second
               </small>
               <button onClick={() => action("save")}>Save edits</button>
-              <button className="go" onClick={() => action("export")}>
-                Export accepted cuts
+              <button className="go" disabled={!cuts.some(x=>x.keep)} onClick={() => action("export","clips")}>
+                Export clips
               </button>
+              <button disabled={!cuts.some(x=>x.keep)} onClick={() => action("export")}>Export accepted cuts + chronological video</button>
               <details>
                 <summary>HUD calibration · drag a box on the frame</summary>
                 <button
@@ -691,6 +760,7 @@ function Studio() {
                 </div>
                 Saved for new imports. Reanalyze to update this project.
               </details>
+              </>}
             </section>
           )}
           {page === "settings" && (

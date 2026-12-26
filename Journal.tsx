@@ -14,7 +14,7 @@ const hooks = {
   "Lesson": "Show the mistake, replay the decision slowly, then explain one change for next time."
 };
 const storageKey = "zany.journal.v1";
-export default function Journal({job, player, seek, clip}) {
+export default function Journal({job, player, seek, clip, mode="all"}) {
   const [rows, setRows] = useState<any[]>(()=>JSON.parse(localStorage.getItem(storageKey) || "[]"));
   const [topic, choose] = useState(Object.keys(drills)[0]);
   const [hook, pick] = useState("Decision");
@@ -49,7 +49,7 @@ export default function Journal({job, player, seek, clip}) {
   }
   return <>
     {error && <p className="warn">{error}</p>}
-    <details>
+    <details hidden={mode==="clips"} open={mode==="review"}>
       <summary>CS2 review · {rows.filter(r=>r.job===job && r.topic).length} moments</summary>
       <p>Pause at a mistake. Check what you knew before the fight. Include won rounds too.</p>
       <form onSubmit={e=>{
@@ -71,7 +71,7 @@ export default function Journal({job, player, seek, clip}) {
       </>}
       {rows.filter(r=>r.job===job && r.topic).map(entry)}
     </details>
-    <details>
+    <details hidden={mode==="review"}>
       <summary>Clip growth · compare openings</summary>
       <select aria-label="Platform" value={platform} onChange={e=>select(e.target.value)}>
         {["Shorts","Reels","TikTok"].map(k=><option key={k}>{k}</option>)}
